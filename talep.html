@@ -28,6 +28,8 @@ button[disabled]{opacity:.6}
 <label>Bütçe / beklediğiniz fiyat (₺)<input name="butce" inputmode="numeric" maxlength="15" placeholder="örn. 4.500.000"></label>
 <label>İlçe / mahalle<input name="ilce" maxlength="200" placeholder="örn. Bornova, Karşıyaka"></label>
 <label>Oda sayısı<input name="oda" maxlength="50" placeholder="örn. 3+1"></label>
+<label>Görüşme için uygun gün (isteğe bağlı)<input name="rgun" type="date"></label>
+<label>Uygun saat dilimi<select name="rsaat"><option value="">Fark etmez</option><option>Sabah (09:00–12:00)</option><option>Öğleden sonra (12:00–17:00)</option><option>Akşam (17:00–20:00)</option></select></label>
 <label>Eklemek istedikleriniz<textarea name="not" maxlength="1000" placeholder="Önemli kriterleriniz, ne zaman taşınmak istediğiniz…"></textarea></label>
 <div class="hp" aria-hidden="true"><label>Web sitesi<input name="web" tabindex="-1" autocomplete="off"></label></div>
 <p class="er" id="er"></p>
@@ -43,7 +45,7 @@ import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-ap
 import{getFirestore,collection,addDoc}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyAp-g-FGrFp9R6zpE5szc9MZ0vPIkDS1lY",authDomain:"efecorduk-98b16.firebaseapp.com",projectId:"efecorduk-98b16",storageBucket:"efecorduk-98b16.firebasestorage.app",messagingSenderId:"8446823413",appId:"1:8446823413:web:3d42ae40f46c8208ec2ebc"};
 const $=s=>document.querySelector(s),u=new URLSearchParams(location.search).get("u")||"";
-const ok=/^[A-Za-z0-9]{10,40}$/.test(u);
+const ok=/^[A-Za-z0-9]{10,40}$/.test(u);try{const n=new Date(),m=n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0");document.querySelector("[name=rgun]").min=m}catch(x){}
 if(!ok){$("#fm-wrap").innerHTML='<h1>Form bulunamadı</h1><p class="mu">Bu bağlantı geçersiz. Lütfen danışmanınızdan yeni bir bağlantı isteyin.</p>'}
 else{
 const db=getFirestore(initializeApp(cfg));
@@ -54,9 +56,9 @@ if(ad.length<2){er.textContent="Lütfen adınızı yazın.";return}
 if(tel.replace(/\D/g,"").length<10){er.textContent="Lütfen geçerli bir telefon numarası yazın.";return}
 let last=0;try{last=+localStorage.getItem("tlp_last")||0}catch(x){}
 if(Date.now()-last<30000){er.textContent="Lütfen birkaç saniye bekleyip tekrar deneyin.";return}
-const butce=+String(f.get("butce")||"").replace(/\D/g,"")||0;
+const butce=+String(f.get("butce")||"").replace(/\D/g,"")||0,rg=String(f.get("rgun")||""),rs=String(f.get("rsaat")||""),rv=(/^\d{4}-\d\d-\d\d$/.test(rg)?rg:"")+(rg&&rs?" · ":"")+rs;
 sb.disabled=true;sb.textContent="Gönderiliyor…";
-try{await addDoc(collection(db,"talepler"),{uid:u,ad,tel,rol:f.get("rol"),butce,ilce:String(f.get("ilce")||"").trim(),oda:String(f.get("oda")||"").trim(),not:String(f.get("not")||"").trim(),ts:Date.now()});
+try{await addDoc(collection(db,"talepler"),{uid:u,ad,tel,rol:f.get("rol"),butce,ilce:String(f.get("ilce")||"").trim(),oda:String(f.get("oda")||"").trim(),not:String(f.get("not")||"").trim(),...(rv?{randevu:rv}:{}),ts:Date.now()});
 try{localStorage.setItem("tlp_last",String(Date.now()))}catch(x){}
 $("#fm-wrap").hidden=true;$("#done").hidden=false}
 catch(x){er.textContent="Gönderilemedi. Lütfen tekrar deneyin ya da doğrudan arayın.";sb.disabled=false;sb.textContent="Talebi gönder"}}}

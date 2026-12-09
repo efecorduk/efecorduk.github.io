@@ -80,7 +80,7 @@ import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-ap
 import{getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot,query,where}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const VER="v11.1";
+const VER="v11.2";
 const ISIM="Efe Çördük",KART="https://id.idycard.com/S9mQr2Xt4H";
 const firebaseConfig={apiKey:"AIzaSyAp-g-FGrFp9R6zpE5szc9MZ0vPIkDS1lY",authDomain:"efecorduk-98b16.firebaseapp.com",projectId:"efecorduk-98b16",storageBucket:"efecorduk-98b16.firebasestorage.app",messagingSenderId:"8446823413",appId:"1:8446823413:web:3d42ae40f46c8208ec2ebc"};
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
@@ -113,7 +113,7 @@ const AY=(id,k,def)=>{const a=S.ayar.find(x=>x.id==id);return a&&a[k]!==undefine
 
 const toast=t=>{let d=$("#ts");if(!d){d=document.createElement("div");d.id="ts";document.body.appendChild(d)}d.textContent=t;d.hidden=false;clearTimeout(d._t);d._t=setTimeout(()=>d.hidden=true,3000)};
 const modal=h=>{const m=$("#md");m.innerHTML=`<div class=bx>${h}</div>`;m.hidden=false;m.firstChild.scrollTop=0};
-const close=()=>{$("#md").hidden=true;$("#md").innerHTML="";MS=null;render()};
+const close=()=>{$("#md").hidden=true;$("#md").innerHTML="";MS=null;BN=null;render()};
 let MS=null; // açık pencerenin yeniden çizilmesi için: ["pdet",id] gibi
 const reopen=()=>{if(MS)A[MS[0]](MS[1])};
 
@@ -182,6 +182,7 @@ function puan(m,p){
 }
 const ESL=60;
 // Arama sayacı: sonuç düğmelerinin bıraktığı notlarda k alanı vardır
+function hafta(geri){const n=new Date(),b=new Date(n.getFullYear(),n.getMonth(),n.getDate()-((n.getDay()+6)%7)-7*geri);const o={ar:0,kp:0,yt:0,yg:0};for(let i=0;i<7;i++){const d=iso(new Date(b.getFullYear(),b.getMonth(),b.getDate()+i));if(d>today())break;const x=sayac(d);o.ar+=x.ar;o.kp+=x.kp;o.yt+=x.yt;o.yg+=S.takvim.filter(e=>e.tarih==d&&e.tur=="Yer gösterme").length}return o}
 function sayac(gun){const L=[];[...S.portfoy,...S.musteri].forEach(x=>(x.notlar||[]).forEach(n=>{if(n.k&&n.ts&&iso(new Date(n.ts))==gun)L.push(n.k)}));return{ar:L.length,yt:L.filter(k=>k=="Yetkili").length,kp:L.filter(k=>k==KP).length,ul:L.filter(k=>k=="ul").length}}
 const pMatch=p=>pAct(p)?S.musteri.filter(m=>mAct(m)&&!isS(m)).map(m=>[m,puan(m,p)]).filter(x=>x[1]>=ESL).sort((a,b)=>b[1]-a[1]):[];
 const mMatch=m=>mAct(m)&&!isS(m)?S.portfoy.filter(pAct).map(p=>[p,puan(m,p)]).filter(x=>x[1]>=ESL).sort((a,b)=>b[1]-a[1]):[];
@@ -194,6 +195,14 @@ function pMsg(m,p){
   const bas=y?(p.baslik||""):[p.ilce,p.oda,k?"kiralık":"satılık",(p.kat||"daire").toLocaleLowerCase("tr")].filter(Boolean).join(" ");
   return `Merhaba ${m?.ad||""}, aradığınız kriterlere uygun ${k?"kiralık":"satılık"} bir ${(p.kat||"daire").toLocaleLowerCase("tr")} var:\n\n🏡 ${bas}\n📍 ${yer||"-"}\n🛏 ${p.oda||"-"}${p.m2?"  📐 "+p.m2+" m²":""}\n💰 ${TL(p.fiyat)}${k?" / ay":""}${lk?"\n🔗 "+lk:""}\n\nGörmek isterseniz yer gösterme ayarlayalım.\n${ISIM}, RE/MAX Fi`;
 }
+const ulP=p=>`Merhaba ${p.sahip||""}, ben ${ISIM} (RE/MAX Fi). Sahibinden'deki ${p.tip=="Kiralık"?"kiralık":"satılık"} ilanınız için aradım, ulaşamadım. Müsait olduğunuzda kısa bir görüşme yapabilir miyiz?`;
+const ulM=m=>`Merhaba ${m.ad||""}, ben ${ISIM} (RE/MAX Fi). Sizi aradım, ulaşamadım. Müsait olduğunuzda dönüş yapabilir misiniz?`;
+const kkMsg=p=>`Merhaba ${p.sahip||""}, ben ${ISIM} (RE/MAX Fi). Eviniz hâlâ ${p.tip=="Kiralık"?"kiralık":"satılık"} mı, fiyatta bir değişiklik var mı? Müşterilerim için güncel bilgi almak istedim.`;
+const telF=t=>{let d=String(t||"").replace(/\D/g,"");if(d.length==12&&d.startsWith("90"))d="0"+d.slice(2);if(d.length==10&&d[0]=="5")d="0"+d;return d.length==11&&d[0]=="0"?d.slice(0,4)+" "+d.slice(4,7)+" "+d.slice(7,9)+" "+d.slice(9):String(t||"").trim()};
+// Bir defalık bilgi kutusu (ör. "ulaşılamadı, WhatsApp'tan yaz"): pencere yeniden çizilse de 20 sn kalır, kapanınca gider
+let BN=null;
+const bnSet=(key,html)=>{BN={key,html,until:Date.now()+20000}};
+const bn=key=>BN&&BN.key==key&&Date.now()<BN.until?BN.html:"";
 const ownMsg=p=>`Merhaba ${p.sahip||""}, ben ${ISIM} (RE/MAX Fi). ${p.tip=="Kiralık"?"Kiralık":"Satılık"} evinizle ilgilenebilecek bir müşterim var. Ev hâlâ ${p.tip=="Kiralık"?"kiralık":"satılık"} mı? Uygunsanız göstermek isterim.`;
 
 /* Hazır WhatsApp mesajları */
@@ -233,8 +242,8 @@ bugun(){
   }
   const P=S.portfoy,ac=P.filter(pAct);
   h+=`<div class=st><div data-a=pfgo data-i=Yetkili><b>${ac.filter(p=>yk(p)=="Yetkili").length}</b>✍️ Yetkili</div><div data-a=pfgo data-i="${KP}"><b>${ac.filter(p=>yk(p)==KP).length}</b>🔒 Kapalı</div><div data-a=pfgo data-i=Yetkisiz><b>${ac.filter(p=>yk(p)=="Yetkisiz").length}</b>📋 Aday</div><div data-a=tab data-i=musteri><b>${S.musteri.filter(m=>mAct(m)&&!isS(m)).length}</b>👥 Müşteri</div></div>`;
-  const c=sayac(t),w=[0,1,2,3,4,5,6].reduce((a,i)=>a+sayac(plus(-i)).ar,0);
-  h+=`<div class=card style="padding:10px 14px"><b>📊 Bugün ${c.ar} arama</b><span class=mu> · ✍️ ${c.yt} yetki · 🔒 ${c.kp} kapalı · 📵 ${c.ul} ulaşılamadı · son 7 gün ${w}</span></div>`;
+  const c=sayac(t),H0=hafta(0),H1=hafta(1);
+  h+=`<div class=card style="padding:10px 14px"><b>📊 Bugün ${c.ar} arama</b><span class=mu> · ✍️ ${c.yt} yetki · 🔒 ${c.kp} kapalı · 📵 ${c.ul} ulaşılamadı</span><div style="margin-top:6px;font-size:14px">Bu hafta: <b>${H0.ar}</b> arama → <b>${H0.kp}</b> kapalı → <b>${H0.yt}</b> yetki → <b>${H0.yg}</b> yer gösterme</div><div class=mu>Geçen hafta: ${H1.ar} → ${H1.kp} → ${H1.yt} → ${H1.yg}</div></div>`;
   const Q=aqL();
   h+=`<div class=card><h3>📋 Arama listesi <span class="tg n">${Q.length}</span></h3>${Q.length?`<p class=mu>${Q.length} ilan aranmayı bekliyor. Sırayla açar, sonucu seçince bir sonrakine geçer.</p><div class=row><button class=pr data-a=aqgo>📞 Aramaya başla</button><button data-a=aqadd>+ Link ekle</button></div>`:`<p class=mu>Sahibinden'den aranacak ilanların linklerini tek seferde yapıştır.</p><div class=row><button data-a=aqadd>📋 Linkleri yapıştır</button></div>`}</div>`;
   // Bugün aranacaklar
@@ -246,7 +255,7 @@ bugun(){
   if(E.length)h+=`<div class=card><h3>🎯 Yeni eşleşmeler <span class="tg n">${E.length}</span></h3><p class=mu>Müşterine uyan portföyler. Gönderince listeden düşer.</p>${E.slice(0,10).map(([m,p,s])=>`<div class=it><div class=tx data-a=mdet data-i=${m.id}><b>${esc(m.ad)} ↔ ${esc(p.baslik)}</b><span class=mu>%${s} · ${ptagT(p)} · ${TL(p.fiyat)}</span></div>${m.tel?`<a class="bt sm" target=_blank rel=noopener href="${esc(waL(m.tel,pMsg(m,p)))}" data-a=oner data-i="${m.id}|${p.id}">💬</a>`:""}<button class=sm data-a=gec data-i="${m.id}|${p.id}" aria-label="Geç">✕</button></div>`).join("")}</div>`;
   // Kapalı portföy kontrolü (30 günde bir, takvime yazılmaz)
   const K=ac.filter(p=>yk(p)==KP&&kDue(p)<=t);
-  if(K.length)h+=`<div class=card><h3>🔒 Kontrol zamanı <span class="tg n">${K.length}</span></h3><p class=mu>Kapalı portföyler 30 günde bir: hâlâ satılık mı, fiyat değişti mi?</p>${K.map(p=>`<div class=it><div class=tx data-a=pdet data-i=${p.id}><b>${esc(p.sahip||p.baslik)}</b><span class=mu>${esc(p.baslik)} · ${TL(p.fiyat)}</span></div>${p.tel?`<a class="bt sm" href="tel:${esc(p.tel)}">📞</a>`:""}<button class=sm data-a=pdet data-i=${p.id}>Sonuç</button></div>`).join("")}</div>`;
+  if(K.length)h+=`<div class=card><h3>🔒 Kontrol zamanı <span class="tg n">${K.length}</span></h3><p class=mu>Kapalı portföyler 30 günde bir: hâlâ satılık mı, fiyat değişti mi?</p>${K.map(p=>`<div class=it><div class=tx data-a=pdet data-i=${p.id}><b>${esc(p.sahip||p.baslik)}</b><span class=mu>${esc(p.baslik)} · ${TL(p.fiyat)}</span></div>${p.tel?`<a class="bt sm" href="tel:${esc(p.tel)}">📞</a><a class="bt sm" target=_blank rel=noopener href="${esc(waL(p.tel,kkMsg(p)))}" aria-label="WhatsApp ile sor">💬</a>`:""}<button class=sm data-a=pdet data-i=${p.id}>Sonuç</button></div>`).join("")}</div>`;
   // Takvim
   const ev=S.takvim.filter(e=>e.tarih==t&&!e.bitti).sort(bySaat),yk3=S.takvim.filter(e=>e.tarih>t&&e.tarih<=plus(3)&&!e.bitti).sort((a,b)=>(a.tarih+(a.saat||"")).localeCompare(b.tarih+(b.saat||"")));
   h+=`<div class=card><h3>📅 Bugünün takvimi <span class="tg n">${ev.length}</span></h3>${ev.map(evRow).join("")||"<p class=em>Bugün için kayıt yok</p>"}${yk3.length?`<p class=mu style="margin-top:8px">Önümüzdeki 3 gün</p>${yk3.map(e=>evRow(e,1)).join("")}`:""}</div>`;
@@ -276,7 +285,8 @@ kazanc(){
   return `<h2>Kazanç</h2>${kCalc()}<div id=kz>${kRapor()}</div>`;
 }
 };
-const hit=(o,k,q)=>k.some(x=>asc(o[x]).includes(q)||(x=="tel"&&t10(o.tel)&&t10(q).length>=4&&t10(o.tel).includes(String(q).replace(/\D/g,""))));
+const qTel=q=>{const d=String(q||"").replace(/\D/g,"");return d.length>=12&&d.startsWith("90")?d.slice(2):d.replace(/^0/,"")};
+const hit=(o,k,q)=>k.some(x=>asc(o[x]).includes(q)||(x=="tel"&&t10(o.tel)&&qTel(q).length>=4&&t10(o.tel).includes(qTel(q))));
 const bySaat=(a,b)=>(a.saat||"").localeCompare(b.saat||"");
 const kDue=p=>iso(new Date(new Date((p.kkt||iso(new Date(p.ts||Date.now())))+"T00:00").getTime()+30*864e5));
 const ptagT=p=>{const[e,l]=YET[yk(p)];return e+" "+l};
@@ -361,7 +371,7 @@ function pForm(id,pre={},q=false){
   MS=null;
   const Q=q?aqL():[];
   modal(`<div class=mh><h3>${q?`📋 Arama listesi · ${Q.length} kaldı`:p?"✏️ Portföyü düzenle":"🔗 Sahibinden ilanı ekle"}</h3><button class=ic data-a=x>✕</button></div>
-  ${q?`<div class=row style="margin:0 0 10px">${/^https?:/i.test(d.link||"")?`<a class="bt pr" target=_blank rel=noopener href="${esc(d.link)}">🔗 İlanı aç</a>`:""}${d.tel?`<a class=bt href="tel:${esc(d.tel)}">📞 Ara</a>`:""}<button data-a=aqskip data-i=${id}>⏭ Atla</button></div>`:""}
+  ${q?bn("q"):""}${q?`<div class=row style="margin:0 0 10px">${/^https?:/i.test(d.link||"")?`<a class="bt pr" target=_blank rel=noopener href="${esc(d.link)}">🔗 İlanı aç</a>`:""}${d.tel?`<a class=bt href="tel:${esc(d.tel)}">📞 Ara</a>`:""}<button data-a=aqskip data-i=${id}>⏭ Atla</button></div>`:""}
   <form id=fm onsubmit="return false">
   <label>İlan linki<div style="display:flex;gap:6px"><input name=link id=pf_link value="${esc(d.link||"")}" placeholder="https://www.sahibinden.com/ilan/…" autocomplete=off autocapitalize=off autocorrect=off style="flex:1"><button type=button data-a=paste style="margin-top:4px;flex:none">📋 Yapıştır</button></div></label>
   <div id=pf_dup></div>
@@ -456,12 +466,13 @@ function pDet(id){
   const own=p.mid?S.musteri.find(m=>m.id==p.mid):null,mc=pMatch(p),y=yk(p);
   const R=!pAct(p)?[["akt","↩️ Tekrar aktif yap","o"]]:y=="Yetkisiz"?[["Yetkili","✍️ Yetki verdi","o"],[KP,"🔒 Müşterin varsa getir","o"],["dus","⏳ Düşünecek","b"],["ul","📵 Ulaşılamadı","b"],["ist","🚫 İstemiyor","n"],["sat","✖️ Satıldı / vazgeçti","n"]]:y==KP?[["ok","✅ Hâlâ satılık","o"],["fiy","💰 Fiyat değişti","b"],["Yetkili","✍️ Yetki verdi","o"],["ul","📵 Ulaşılamadı","b"],["sat","✖️ Satıldı / vazgeçti","n"]]:[["ok","✅ Görüştüm","o"],["fiy","💰 Fiyat değişti","b"],["Yetkisiz","↩️ Yetki bitti","n"],["satY","🎉 Satıldı / kiralandı","o"]];
   modal(`<div class=mh><div style="min-width:0"><h3 style="margin:0">${esc(p.baslik||"(başlıksız)")}</h3><div class=mu>${esc(pfoot(p))}</div></div><button class=ic data-a=x>✕</button></div>
-  <div class=row style="margin-top:4px;align-items:center">${ptag(p)}<b style="flex:none;font-size:20px;color:var(--b)">${TL(p.fiyat)}${p.tip=="Kiralık"?"<small class=mu> /ay</small>":""}</b></div>
+  ${bn("p:"+id)}<div class=row style="margin-top:4px;align-items:center">${ptag(p)}<b style="flex:none;font-size:20px;color:var(--b)">${TL(p.fiyat)}${p.tip=="Kiralık"?"<small class=mu> /ay</small>":""}</b></div>
   <div class=card style="margin:12px 0;padding:12px"><b>${esc(p.sahip||"Ev sahibi adı yok")}</b>${p.tel?`<span class=mu> · ${esc(p.tel)}</span>`:""}
   <div class=row>${p.tel?`<a class="bt pr" href="tel:${esc(p.tel)}">📞 Ara</a><a class=bt target=_blank rel=noopener href="${esc(waL(p.tel))}">💬 WhatsApp</a>`:""}${/^https?:/i.test(p.link||"")?`<a class=bt target=_blank rel=noopener href="${esc(p.link)}">🔗 İlan</a>`:""}${p.tel?`<button data-a=vcfp data-i=${id}>👤 Rehbere</button>`:""}</div></div>
   <p class=mu style="font-weight:600;margin-bottom:6px">Görüşme sonucu</p><div class=res>${R.map(([k,l,c])=>`<button class=${c} data-a=pact data-i="${id}|${k}">${l}</button>`).join("")}</div>
   ${p.starih&&pAct(p)?`<p class=mu style="margin-top:8px">📞 Sonraki arama: <b>${fdt(p.starih)}</b></p>`:""}${y==KP&&pAct(p)?`<p class=mu style="margin-top:4px">🔒 Sonraki kontrol: ${fdt(kDue(p))}</p>`:""}
   <h3 style="margin-top:16px">🎯 Uyan müşteriler <span class="tg n">${mc.length}</span></h3>
+  ${(()=>{const u=mc.filter(([m])=>m.tel&&!(m.oner||[]).includes(id));return u.length>=2?`<button class="pr wb" style="margin-bottom:6px" data-a=tq data-i=${id}>📤 Hepsine sırayla gönder (${u.length})</button>`:""})()}
   ${mc.length&&p.tel&&!isY(p)?`<a class="bt wb" style="margin-bottom:6px" target=_blank rel=noopener href="${esc(waL(p.tel,ownMsg(p)))}">💬 Ev sahibine "müşterim var" yaz</a>`:""}
   ${mc.map(([m,s])=>`<div class=it><div class=tx data-a=mdet data-i=${m.id}><b>${esc(m.ad)} <span class=mu>%${s}</span></b><span class=mu>${btxt(m)}${m.ilce?" · "+esc(m.ilce):""}${m.oda?" · "+esc(m.oda):""}</span></div>${m.tel?`<a class="bt sm" target=_blank rel=noopener href="${esc(waL(m.tel,pMsg(m,p)))}" data-a=oner data-i="${m.id}|${p.id}">💬 Gönder</a>`:""}</div>`).join("")||"<p class=mu>Şu an uyan müşteri yok. Yeni müşteri ekleyince burada çıkar.</p>"}
   <h3 style="margin-top:16px">📝 Notlar</h3><div style="display:flex;gap:6px"><input id=nt_in placeholder="Not ekle…" style="margin:0"><button class=sm data-a=pnot data-i=${id} style="flex:none">Ekle</button></div>
@@ -476,12 +487,23 @@ function mDet(id){
   const mc=mMatch(m),own=isS(m)?S.portfoy.filter(p=>p.mid==m.id||(t10(m.tel).length==10&&t10(p.tel)==t10(m.tel))):[];
   const R=[["kon","✓ Konuştum","o"],["yg","📍 Yer gösterme","o"],["dus","⏳ Düşünecek","b"],["ul","📵 Ulaşılamadı","b"],["kap","👎 İlgilenmiyor / buldu","n"]];
   modal(`<div class=mh><div style="min-width:0"><h3 style="margin:0">${esc(m.ad||"(isimsiz)")}</h3><div class=mu>${esc(m.rol||"")} · ${btxt(m)}${m.ilce?" · "+esc(m.ilce):""}${m.oda?" · "+esc(m.oda):""}</div></div><button class=ic data-a=x>✕</button></div>
-  <div class=row style="margin-top:4px">${m.durum?`<span class="tg ${m.durum=="Sıcak"?"h":m.durum=="Kapandı"?"p":"a"}" style="flex:none">${esc(m.durum)}</span>`:""}${m.kaynak?`<span class=tg style="flex:none">${esc(m.kaynak)}</span>`:""}</div>
+  ${bn("m:"+id)}<div class=row style="margin-top:4px">${m.durum?`<span class="tg ${m.durum=="Sıcak"?"h":m.durum=="Kapandı"?"p":"a"}" style="flex:none">${esc(m.durum)}</span>`:""}${m.kaynak?`<span class=tg style="flex:none">${esc(m.kaynak)}</span>`:""}</div>
   <div class=row>${m.tel?`<a class="bt pr" href="tel:${esc(m.tel)}">📞 Ara</a><a class=bt target=_blank rel=noopener href="${esc(waL(m.tel))}">💬 WhatsApp</a><button data-a=msg data-i=${id}>✉️ Hazır mesaj</button><button data-a=vcfm data-i=${id}>👤 Rehbere</button>`:`<p class=mu>Telefon kayıtlı değil</p>`}</div>
   ${mAct(m)?`<p class=mu style="font-weight:600;margin:14px 0 6px">Görüşme sonucu</p><div class=res>${R.map(([k,l,c])=>`<button class=${c} data-a=mact data-i="${id}|${k}">${l}</button>`).join("")}</div><p class=mu style="margin-top:8px">📞 Sonraki arama: <b>${fdt(mDue(m))}</b>${m.sadim?" · "+esc(m.sadim):""}</p>`:`<div class=row><button data-a=mact data-i="${id}|akt">↩️ Tekrar aktif yap</button></div>`}
   ${isS(m)?`<h3 style="margin-top:16px">🏢 Bu kişinin evi</h3>${own.map(p=>pRow(p)).join("")||"<p class=mu>Bağlı portföy yok.</p>"}`:`<h3 style="margin-top:16px">🎯 Uyan portföyler <span class="tg n">${mc.length}</span></h3>${mc.map(([p,s])=>`<div class=it><div class=tx data-a=pdet data-i=${p.id}><b>${esc(p.baslik)} <span class=mu>%${s}</span></b><span class=mu>${ptagT(p)} · ${TL(p.fiyat)} · ${esc(pfoot(p))}${(m.oner||[]).includes(p.id)?" · ✓ gönderildi":""}</span></div>${m.tel?`<a class="bt sm" target=_blank rel=noopener href="${esc(waL(m.tel,pMsg(m,p)))}" data-a=oner data-i="${m.id}|${p.id}">💬 Gönder</a>`:""}</div>`).join("")||"<p class=mu>Şu an uyan portföy yok.</p>"}`}
+  ${(()=>{const L=mc.filter(([p])=>!isY(p)&&p.tel);return L.length?`<h3 style="margin-top:16px">🔒 Ev sahiplerine sor <span class="tg n">${L.length}</span></h3><p class=mu>Bu müşteriye uyan kapalı/aday evlerin sahiplerine "müşterim var" yaz.</p>${L.map(([p])=>{const s=(p.notlar||[]).some(n=>n.mid==m.id&&n.sor);return `<div class=it><div class=tx data-a=pdet data-i=${p.id}><b>${esc(p.sahip||"Ev sahibi")}</b><span class=mu>${ptagT(p)} · ${esc(p.baslik)} · ${TL(p.fiyat)}${s?" · ✓ soruldu":""}</span></div><a class="bt sm" target=_blank rel=noopener href="${esc(waL(p.tel,ownMsg(p)))}" data-a=sor data-i="${m.id}|${p.id}">💬 Sor</a></div>`}).join("")}`:""})()}
   <h3 style="margin-top:16px">📝 Notlar</h3><div style="display:flex;gap:6px"><input id=nt_in placeholder="Not ekle…" style="margin:0"><button class=sm data-a=mnot data-i=${id} style="flex:none">Ekle</button></div>${notes(m.notlar)}
   <div class=row style="margin-top:14px"><button data-a=medit data-i=${id}>✏️ Düzenle</button><button data-a=evnew data-i="${id}|">📅 Takvim</button><button class=dg data-a=del data-i="musteri|${id}">Sil</button></div>`);
+}
+
+/* ================= Sırayla gönder ================= */
+let TQ=null;
+const NAS=[["beg","👍 Beğendi","o"],["tek","💬 Teklif düşünüyor","o"],["dus","🤔 Düşünecek","b"],["bgm","👎 Beğenmedi","n"]];
+function tqR(){
+  if(!TQ)return close();const p=S.portfoy.find(x=>x.id==TQ.pid);if(!p)return close();MS=["tqo"];
+  if(TQ.i>=TQ.L.length){MS=null;return modal(`<div class=mh><h3>📤 Bitti</h3><button class=ic data-a=pdet data-i=${p.id}>✕</button></div><p>${TQ.n} müşteriye gönderildi.</p><div class=row><button class=pr data-a=pdet data-i=${p.id}>Portföye dön</button></div>`)}
+  const m=S.musteri.find(x=>x.id==TQ.L[TQ.i]);if(!m){TQ.i++;return tqR()}
+  modal(`<div class=mh><h3>📤 Sırayla gönder · ${TQ.i+1}/${TQ.L.length}</h3><button class=ic data-a=pdet data-i=${p.id}>✕</button></div><p class=mu>${esc(p.baslik)}</p><div class=card style="margin:10px 0"><b>${esc(m.ad)}</b><div class=mu>${btxt(m)}${m.ilce?" · "+esc(m.ilce):""}</div></div><div style="display:grid;gap:8px"><a class="bt pr" style="min-height:52px" target=_blank rel=noopener href="${esc(waL(m.tel,pMsg(m,p)))}" data-a=tqs>💬 WhatsApp'ta aç</a><button data-a=tqg>⏭ Bu kişiyi geç</button></div>`);
 }
 
 /* ================= Arama listesi ================= */
@@ -527,11 +549,12 @@ const A={
   ayar:()=>ayar(),
   paste:async()=>{try{const t=await navigator.clipboard.readText(),u=(t.match(/https?:\/\/\S+/)||[t.trim()])[0];$("#pf_link").value=u;pfApplyLink(u)}catch(e){toast("Panoya erişilemedi. Alana basılı tutup Yapıştır de.")}},
   pfres:k=>{if(["Yetkili",KP,"Yetkisiz"].includes(k)){PF.yetkili=k;PF.sonuc=k}else{PF.sonuc=k}document.querySelectorAll("#pf_res button").forEach(b=>b.classList.toggle("pr",b.dataset.i==PF.sonuc))},
-  pfsave:()=>{
+  pfsave:()=>{BN=null;
     const d=fv(),id=PF.id,o=id?S.portfoy.find(x=>x.id==id):null,er=$("#pf_er");
     if(!d.sahip&&!d.tel&&!d.link&&!d.baslik&&!d.ilce){er.textContent="En azından link, ev sahibi ya da telefon yaz.";return}
     if((!id||PF.q)&&!PF.sonuc){er.textContent="Görüşme sonucunu seç (aşağıdaki düğmelerden biri).";return}
     if(!d.baslik)d.baslik=autoTitle(d);
+    d.tel=telF(d.tel);
     let r=PF.sonuc;const nt=[];
     if(o&&!PF.q&&r==yk(o))r=undefined; // düzenlemede aynı yetki tekrar seçildiyse not düşme
     if(r=="Yetkili"){d.yetkili="Yetkili";if(!o?.yetkial)d.yetkial=today();d.starih="";d.durum="Aktif";nt.push("✍️ Yetki verdi")}
@@ -547,11 +570,13 @@ const A={
     if(!id)d.ts=Date.now();
     save("portfoy",nid,d);
     const p=S.portfoy.find(x=>x.id==nid);
-    if(PF.q){const mc=pAct(p)&&yk(p)!="Yetkisiz"?pMatch(p).length:0;toast(mc?"🎯 Bu eve "+mc+" müşterin uyuyor":"Kaydedildi");return aqNext()}
+    const ulb=r=="ul"&&p.tel?`<div class="box w">📵 ${esc(p.sahip||"Ev sahibi")} ulaşılamadı. <a class="bt sm" target=_blank rel=noopener href="${esc(waL(p.tel,ulP(p)))}">💬 WhatsApp'tan yaz</a></div>`:"";
+    if(PF.q){const mc=pAct(p)&&yk(p)!="Yetkisiz"?pMatch(p).length:0;toast(mc?"🎯 Bu eve "+mc+" müşterin uyuyor":"Kaydedildi");if(ulb)bnSet("q",ulb);return aqNext()}
     toast(id?"Kaydedildi":"Portföy kaydedildi");
-    if(!id&&pAct(p)&&pMatch(p).length)pDet(nid);else if(id)pDet(nid);else close();
+    if(ulb)bnSet("p:"+nid,ulb);
+    if((!id&&pAct(p)&&pMatch(p).length)||ulb)pDet(nid);else if(id)pDet(nid);else close();
   },
-  pact:i=>{
+  pact:i=>{BN=null;
     const[id,k]=i.split("|"),p=S.portfoy.find(x=>x.id==id);if(!p)return;
     const ka=["Yetkili",KP,"dus","ul","ist","ok"].includes(k)?{k}:{};
     const n=(t,d={})=>save("portfoy",id,{...d,...(p.aq?{aq:0}:{}),notlar:[...(p.notlar||[]),{t,ts:Date.now(),...ka}]});
@@ -565,7 +590,8 @@ const A={
     else if(k=="satY")n("🎉 Satıldı / kiralandı",{durum:"Satıldı/Kiralandı",kapanis:today(),starih:""});
     else if(k=="ok")n(yk(p)==KP?"✅ Hâlâ satılık, fiyat aynı":"✅ Görüştüm",{kkt:today(),starih:""});
     else if(k=="akt")n("↩️ Tekrar aktif",{durum:"Aktif"});
-    else if(k=="fiy"){const v=prompt("Yeni fiyat (₺)",nf(p.fiyat));if(v===null)return;const f=num(v);if(!f)return;n("💰 Fiyat "+TL(p.fiyat)+" → "+TL(f),{fiyat:f,kkt:today(),starih:""})}
+    else if(k=="fiy"){const v=prompt("Yeni fiyat (₺)",nf(p.fiyat));if(v===null)return;const f=num(v);if(!f)return;const once=new Set(pMatch(p).map(([m])=>m.id));n("💰 Fiyat "+TL(p.fiyat)+" → "+TL(f),{fiyat:f,kkt:today(),starih:""});const yeni=pMatch(p).filter(([m])=>!once.has(m.id));if(yeni.length)bnSet("p:"+id,`<div class="box ok">💰 Fiyat güncellendi. Artık şu müşteriler de uyuyor: <b>${yeni.map(([m])=>esc(m.ad)).join(", ")}</b> (aşağıda Gönder)</div>`)}
+    if(k=="ul"&&p.tel)bnSet("p:"+id,`<div class="box w">📵 Ulaşılamadı kaydedildi. <a class="bt sm" target=_blank rel=noopener href="${esc(waL(p.tel,ulP(p)))}">💬 WhatsApp'tan yaz</a></div>`);
     if(p.vit&&["Yetkisiz","ist","sat","satY"].includes(k)){deleteDoc(doc(db,"vitrin",id)).catch(()=>0);save("portfoy",id,{vit:false})}
     toast("Kaydedildi");pDet(id);
   },
@@ -576,6 +602,7 @@ const A={
     if(!d.ad&&!d.tel){er.textContent="Ad ya da telefon yaz.";return}
     const k=t10(d.tel).length==10?S.musteri.find(m=>m.id!=id&&t10(m.tel)==t10(d.tel)):null;
     if(k&&!o&&!confirm(`Bu telefon zaten kayıtlı: ${k.ad}. Yine de yeni kayıt açılsın mı?`))return;
+    d.tel=telF(d.tel);
     if(d.durum2=="Kapandı")d.durum="Kapandı";else if(d.durum=="Kapandı")d.durum="Ilık";delete d.durum2;
     if(isS(d)){d.bnet=d.bmax;delete d.bmax}
     d.tip=mTip(d);
@@ -584,13 +611,13 @@ const A={
     const nid=id||newId("musteri");save("musteri",nid,d);
     toast("Kaydedildi");mDet(nid);
   },
-  mact:i=>{
+  mact:i=>{BN=null;
     const[id,k]=i.split("|"),m=S.musteri.find(x=>x.id==id);if(!m)return;
     const ka=["kon","dus","ul","kap","yg"].includes(k)?{k}:{};
     const n=(t,d={})=>save("musteri",id,{...d,notlar:[...(m.notlar||[]),{t,ts:Date.now(),...ka}]});
     if(k=="kon")n("✓ Konuştum",{starih:plus(ESIK[m.durum]||7),sadim:"",ulas:0});
     else if(k=="dus")n("⏳ Düşünecek, 7 gün sonra ara",{starih:plus(7),sadim:"Düşünecekti, tekrar ara"});
-    else if(k=="ul")n("📵 Ulaşılamadı",{starih:plus(1),ulas:(+m.ulas||0)+1});
+    else if(k=="ul"){n("📵 Ulaşılamadı",{starih:plus(1),ulas:(+m.ulas||0)+1});if(m.tel)bnSet("m:"+id,`<div class="box w">📵 Ulaşılamadı kaydedildi. <a class="bt sm" target=_blank rel=noopener href="${esc(waL(m.tel,ulM(m)))}">💬 WhatsApp'tan yaz</a></div>`)}
     else if(k=="kap")n("👎 İlgilenmiyor / ev buldu",{durum:"Kapandı",starih:""});
     else if(k=="akt")n("↩️ Tekrar aktif",{durum:"Ilık",starih:today()});
     else if(k=="yg"){n("📍 Yer göstermek istiyor",{durum:"Sıcak",starih:""});return evForm(null,{tur:"Yer gösterme",mid:id,tarih:today(),baslik:"📍 Yer gösterme · "+(m.ad||"")})}
@@ -606,7 +633,28 @@ const A={
     const e=S.takvim.find(x=>x.id==nid);gTry(e);
     if(id){close();toast("Kaydedildi");return}
     MS=null;modal(`<div class=mh><h3>✓ Takvime eklendi</h3><button class=ic data-a=x>✕</button></div><p><b>${esc(e.baslik)}</b><br><span class=mu>${fdt(e.tarih)}${e.saat?" · "+esc(e.saat):""}</span></p><div style="display:grid;gap:8px;margin-top:12px"><button class=pr style="min-height:52px" data-a=ics data-i=${nid}>📲 iPhone takvimine ekle (30 dk önce hatırlat)</button><a class=bt target=_blank rel=noopener href="${esc(gcal(e))}">Google Takvim'de aç</a><p class=mu>${gtok?"📆 Google Takvim'e gönderiliyor.":"📆 Google Takvim bağlı değil. Takvim sekmesinden bağlanırsan kendiliğinden gider."}</p><button data-a=x>Tamam</button></div>`)},
-  evt:id=>{const e=S.takvim.find(x=>x.id==id);save("takvim",id,{bitti:!e.bitti});gTry(e);render()},
+  evt:id=>{const e=S.takvim.find(x=>x.id==id);save("takvim",id,{bitti:!e.bitti});gTry(e);if(e.bitti&&e.tur=="Yer gösterme"&&!e.sonuc)return A.nas(id);render()},
+  nas:id=>{
+    const e=S.takvim.find(x=>x.id==id);if(!e)return;const m=S.musteri.find(x=>x.id==e.mid),p=S.portfoy.find(x=>x.id==e.pid);MS=null;
+    const PO=(m?mMatch(m).map(([x])=>x):[]).concat(S.portfoy.filter(pAct)).filter((x,i,a)=>a.indexOf(x)==i);
+    modal(`<div class=mh><h3>📍 Yer gösterme nasıldı?</h3><button class=ic data-a=x>✕</button></div><p class=mu>${m?esc(m.ad):"Müşteri seçilmemiş"}${p?" · "+esc(p.baslik):""}</p>
+    ${p?"":`<label>Hangi ev?<select id=ns_p><option value="">Seçilmedi</option>${opt(PO.map(x=>[x.id,x.baslik||"(başlıksız)"]),"")}</select></label>`}
+    <label>Not (isteğe bağlı)<input id=ns_n placeholder="Mutfağı küçük buldu, eşiyle tekrar gelecek…"></label>
+    <div class=res>${NAS.map(([k,l,c])=>`<button class=${c} data-a=nass data-i="${id}|${k}">${l}</button>`).join("")}</div><div class=row><button data-a=x>Geç</button></div>`);
+  },
+  nass:i=>{
+    const[id,k]=i.split("|"),e=S.takvim.find(x=>x.id==id);if(!e)return;const l=NAS.find(x=>x[0]==k)[1],nt=($("#ns_n")?.value||"").trim(),pid=e.pid||$("#ns_p")?.value||"";
+    const m=S.musteri.find(x=>x.id==e.mid),p=S.portfoy.find(x=>x.id==pid),tx="📍 Yer gösterme: "+l+(nt?" · "+nt:"");
+    save("takvim",id,{sonuc:k,...(pid&&!e.pid?{pid}:{})});
+    if(m)save("musteri",m.id,{...(k=="tek"?{durum:"Sıcak",starih:plus(1),sadim:"Teklif düşünüyor, ara"}:k=="dus"?{starih:plus(3),sadim:"Yer gösterme sonrası düşünüyor"}:{}),notlar:[...(m.notlar||[]),{t:tx+(p?" ("+(p.baslik||"")+")":""),ts:Date.now(),...(pid?{pid}:{})}]});
+    if(p)save("portfoy",p.id,{notlar:[...(p.notlar||[]),{t:tx+(m?" ("+(m.ad||"")+")":""),ts:Date.now(),...(m?{mid:m.id}:{})}]});
+    close();toast(k=="tek"?"Kaydedildi; müşteri yarın aranacaklarda":"Kaydedildi");
+  },
+  sor:i=>{const[mid,pid]=i.split("|"),m=S.musteri.find(x=>x.id==mid),p=S.portfoy.find(x=>x.id==pid);if(!m||!p)return;save("portfoy",pid,{notlar:[...(p.notlar||[]),{t:"💬 Müşteri için soruldu: "+(m.ad||""),ts:Date.now(),mid,sor:1}]});setTimeout(()=>{if(MS)reopen()},300)},
+  tq:pid=>{const p=S.portfoy.find(x=>x.id==pid);TQ={pid,L:pMatch(p).filter(([m])=>m.tel&&!(m.oner||[]).includes(pid)).map(([m])=>m.id),i:0,n:0};tqR()},
+  tqo:()=>tqR(),
+  tqs:()=>{const mid=TQ.L[TQ.i];A.oner(mid+"|"+TQ.pid);TQ.i++;TQ.n++;setTimeout(()=>{if(MS?.[0]=="tqo")tqR()},400)},
+  tqg:()=>{TQ.i++;tqR()},
   ics:id=>{const e=S.takvim.find(x=>x.id==id);if(!e)return;dl((e.tur||"randevu").replace(/[^a-zA-Zçğıöşü]+/gi,"-").toLowerCase()+"-"+e.tarih+".ics","text/calendar;charset=utf-8",icsFor(e));toast("Telefon takvimine ekleme açıldı")},
   gcon:()=>{if(!window.google?.accounts?.oauth2){toast("Google bileşeni yüklenemedi, sayfayı yenile");return}google.accounts.oauth2.initTokenClient({client_id:gcid(),scope:"https://www.googleapis.com/auth/calendar.events",callback:r=>{if(r&&r.access_token){gtok=r.access_token;toast("📆 Google Takvim bağlandı");gSync()}else toast("Google bağlantısı yapılmadı")},error_callback:()=>toast("Google bağlantısı yapılmadı")}).requestAccessToken()},
   gsy:()=>gSync(),
@@ -622,11 +670,11 @@ const A={
     close();toast(n+" ilan listeye eklendi"+(v?", "+v+" zaten kayıtlıydı":""));
   },
   aqgo:()=>aqNext(),
-  aqskip:id=>{save("portfoy",id,{aq:Date.now()});aqNext(id)},
+  aqskip:id=>{BN=null;save("portfoy",id,{aq:Date.now()});aqNext(id)},
   rap:id=>{
     const p=S.portfoy.find(x=>x.id==id),t7=Date.now()-7*864e5,ad="📣 Portföy önerildi: "+(p.baslik||"");
-    const on=S.musteri.filter(m=>(m.notlar||[]).some(n=>n.ts>=t7&&(n.pid?n.pid==id:n.t==ad))).length,gs=S.takvim.filter(e=>e.pid==id&&e.tur=="Yer gösterme"&&e.tarih>=plus(-7)&&e.tarih<=today()).length;
-    const tx=`Merhaba ${p.sahip||""}, ${p.baslik||"eviniz"} için bu haftanın özeti:\n\n• ${on} müşteriye önerildi\n• ${gs} yer gösterme yapıldı\n\nÖnümüzdeki hafta planım: \n\n${ISIM}, RE/MAX Fi`;
+    const on=S.musteri.filter(m=>(m.notlar||[]).some(n=>n.ts>=t7&&(n.pid?n.pid==id:n.t==ad))).length,GS=S.takvim.filter(e=>e.pid==id&&e.tur=="Yer gösterme"&&e.tarih>=plus(-7)&&e.tarih<=today()),gs=GS.length,gb=new Set(GS.filter(e=>e.sonuc=="beg"||e.sonuc=="tek").map(e=>e.mid||e.id)).size;
+    const tx=`Merhaba ${p.sahip||""}, ${p.baslik||"eviniz"} için bu haftanın özeti:\n\n• ${on} müşteriye önerildi\n• ${gs} yer gösterme yapıldı${gb?" ("+gb+" kişi beğendi)":""}\n\nÖnümüzdeki hafta planım: \n\n${ISIM}, RE/MAX Fi`;
     MS=null;modal(`<div class=mh><h3>📨 Ev sahibine rapor</h3><button class=ic data-a=pdet data-i=${id}>✕</button></div><p class=mu>Son 7 gün. Metni düzenleyip gönder.</p><textarea id=sx_tx style="min-height:200px">${esc(tx)}</textarea><div class=row><button class=pr data-a=sxw data-i="${esc(p.tel||"")}">💬 WhatsApp'ta aç</button><button data-a=sxk>Kopyala</button></div>`);
   },
   duy:id=>{

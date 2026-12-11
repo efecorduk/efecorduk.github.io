@@ -87,7 +87,7 @@ import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-ap
 import{getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot,query,where,getDocs}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const VER="v11.5";
+const VER="v11.6";
 const ISIM="Efe Çördük",KART="https://id.idycard.com/S9mQr2Xt4H";
 const firebaseConfig={apiKey:"AIzaSyAp-g-FGrFp9R6zpE5szc9MZ0vPIkDS1lY",authDomain:"efecorduk-98b16.firebaseapp.com",projectId:"efecorduk-98b16",storageBucket:"efecorduk-98b16.firebasestorage.app",messagingSenderId:"8446823413",appId:"1:8446823413:web:3d42ae40f46c8208ec2ebc"};
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
@@ -243,20 +243,24 @@ let srch={portfoy:"",musteri:"",bugun:""},pfF="all",muF="aktif",cal=new Date(),s
 /* ================= Yapay zekâ asistanı (v11.5) =================
    Anahtar yalnız bu cihazda (localStorage) durur; Firestore'a ve yedeğe yazılmaz.
    Asistan işlem ÖNERİR, Efe onaylayınca uygulanır. Silme, gönderme, paylaşım yok. */
-const AIURL="https://esm.sh/@anthropic-ai/sdk@1.20.0?bundle",AIMD=[["claude-opus-5-5","Opus 5.5 (en akıllı)"],["claude-haiku-5-5","Haiku 5.5 (en ucuz)"]];
-const aiKey=()=>{try{return localStorage.getItem("fi_ak")||""}catch(e){return ""}};
-const aiModel=()=>{const m=AY("ai","model","claude-opus-5-5");return AIMD.some(x=>x[0]==m)?m:"claude-opus-5-5"};
+const AIURL="https://esm.sh/@anthropic-ai/sdk@1.20.0?bundle",GURL="https://esm.sh/@google/genai@3.9.0?bundle";
+const AIMD=[["gemini-3.8-flash","Gemini 3.8 Flash (ücretsiz)"],["gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite (ücretsiz)"],["claude-opus-5-5","Claude Opus 5.5 (ücretli, en akıllı)"],["claude-haiku-5-5","Claude Haiku 5.5 (ücretli, ucuz)"]];
+const isG=m=>m.startsWith("gemini"),AKY=g=>g?"fi_gk":"fi_ak"; // anahtarlar yalnız bu cihazda: Gemini fi_gk, Claude fi_ak
+const aiK=g=>{try{return localStorage.getItem(AKY(g))||""}catch(e){return ""}};
+const aiModel=()=>{const m=AY("ai","model","gemini-3.8-flash");return AIMD.some(x=>x[0]==m)?m:"gemini-3.8-flash"};
+const aiKey=()=>aiK(isG(aiModel()));
 const GUNK=["Pzr","Pzt","Salı","Çrş","Prş","Cuma","Cmt"],GUNL=["Pzt","Salı","Çrş","Prş","Cuma","Cmt","Pzr"],AIKAT=["FSBO","Saha","Müşteri","Portföy","Sosyal medya","Diğer"];
 const pzt=()=>{const n=new Date();return iso(new Date(n.getFullYear(),n.getMonth(),n.getDate()-((n.getDay()+6)%7)))};
 const aiPl=()=>{const p=S.ayar.find(x=>x.id=="plan");return p&&p.hafta==pzt()?p:null};
 const okD=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||"")&&!isNaN(new Date(s+"T00:00"));
-let AIM=null,AIC=null,AIK0="",AIB=false,AIR=null,AIV=null,AIT=""; // AIR: penceresi kapatılınca gelen, bekleyen cevap; AIV: ekranda gösterilen cevap (Uygula bunu kullanır)
+let AIM=null,AIC=null,AIK0="",GM=null,AIB=false,AIR=null,AIV=null,AIT=""; // AIR: penceresi kapatılınca gelen, bekleyen cevap; AIV: ekranda gösterilen cevap (Uygula bunu kullanır)
 const AIS=`Sen Efe Çördük'ün emlak CRM uygulamasındaki asistansın. Efe Bey İzmir'de RE/MAX Fi'de gayrimenkul danışmanı. İşi: sahibinden.com'da sahibinden satılan ya da kiralanan evlerin sahiplerini aramak (FSBO) ve yetki almak; yetki vermeyip "müşterin varsa getir" diyenleri kapalı portföy olarak kaydedip alıcılarla eşleştirmek; alıcı ve kiracılara yer göstermek; yetkili ev sahiplerine her hafta rapor vermek; tanıdık (çevre) listesini aramak; Instagram'da içerik paylaşmak.
 Kurallar:
 - Türkçe yaz, ona "Efe Bey" de. Uzun tire işareti (U+2014) kullanma; cümleleri nokta ya da virgülle ayır.
 - Yalnız verilen CRM verisine ve Efe Bey'in yazdıklarına dayan. Veride olmayan fiyat, rakam ya da istatistik uydurma; bilmediğini söyle.
 - Pazarlık, teklif, komisyon indirimi, olumsuz yorum ya da şikâyet konularında mesaj veya taslak yazma; "Bunu siz konuşun" de. Hizmet bedeli sorulursa yalnız "%2 + KDV". "Evim kaç para eder?" sorusuna rakam verme; ücretsiz değerlemeye davet et.
 - Kayıt silemezsin, mesaj gönderemezsin, paylaşım yapamazsın. Yalnız işlem önerirsin; Efe Bey onaylarsa uygulanır.
+- Telefon numaraları gizlilik için [TEL1], [TEL2] gibi yazılır; telefon alanına bu işareti aynen yaz.
 - Tarihleri YYYY-AA-GG yaz. Para tutarlarını yalnız rakamla, tam yaz (5 milyon = 5000000).`;
 const S_=(o,r)=>({type:"object",properties:o,required:r||Object.keys(o),additionalProperties:false}),ST={type:"string"};
 const EVK=["Daire","Villa","Müstakil","Arsa","İşyeri","Diğer"],AIF=["tur","ad","tel","rol","butce","bolge","mah","oda","sahip","tip","evtip","fiyat","yetki","baslik","tarih","saat","ttur","hedef","metin","kat","gun"];
@@ -276,14 +280,20 @@ function aiCtx(){
     efeBeyinYazdiklari:AY("asistan","L",[]).slice(-20).map(x=>fts(x.ts)+": "+x.t)
   });
 }
+// Telefon numaraları hiçbir yapay zekâya gitmez: [TEL1] gibi yer tutucuya çevrilir, cevapta geri konur
+const TELRX=/(?<![\w+])(?:\+?90[\s.\/-]*|0)?\(?[2-5]\d{2}\)?[\s.\/-]*\d{3}[\s.\/-]*\d{2}[\s.\/-]*\d{2}(?!\w)/g;
+function telMask(s){const M={},R={};let n=0;const o=s.replace(TELRX,x=>{const k=t10(x);if(k.length!=10)return x;if(!M[k]){M[k]="[TEL"+(++n)+"]";R[M[k]]=x.trim()}return M[k]});return[o,R]}
+const telBack=(v,R)=>typeof v=="string"?v.replace(/\[TEL\d+\]/g,x=>R[x]||x).replace(/\[?TEL\s?\d+\]?/g,""):Array.isArray(v)?v.map(x=>telBack(x,R)):v&&typeof v=="object"?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,telBack(x,R)])):v;
 async function aiCli(){
-  const k=aiKey();if(!k)throw new Error("Önce Ayarlar'dan API anahtarını gir.");
+  const k=aiK(false);if(!k)throw new Error("Önce Ayarlar'dan API anahtarını gir.");
   if(!AIM)try{AIM=await import(AIURL)}catch(e){throw new Error("Asistan yüklenemedi. İnterneti kontrol edip tekrar dene.")}
   if(!AIC||AIK0!=k){AIC=new AIM.default({apiKey:k,dangerouslyAllowBrowser:true});AIK0=k}
   return AIC;
 }
-async function aiAsk(msg,schema){
-  const c=await aiCli(),model=aiModel();
+async function aiAsk(msg0,schema){
+  const[msg,TR]=telMask(msg0),model=aiModel();
+  if(isG(model))return telBack(await aiGem(msg,schema,model),TR);
+  const c=await aiCli();
   const p={model,max_tokens:16000,system:AIS,messages:[{role:"user",content:msg}],output_config:{effort:"medium",format:{type:"json_schema",schema}}};
   // Opus 5.5: güvenlik reddinde sunucu tarafı yedek model devreye girer
   let r;
@@ -292,10 +302,26 @@ async function aiAsk(msg,schema){
   else r=await c.messages.create(p);
   if(r.stop_reason=="refusal")throw new Error("Asistan bu isteği yanıtlamadı. Farklı yazıp tekrar dene.");
   if(r.stop_reason=="max_tokens")throw new Error("Cevap yarım kaldı. Daha kısa yazıp tekrar dene.");
-  return JSON.parse(r.content.filter(b=>b.type=="text").map(b=>b.text).join(""));
+  return telBack(JSON.parse(r.content.filter(b=>b.type=="text").map(b=>b.text).join("")),TR);
+}
+async function aiGem(msg,schema,model){
+  const k=aiK(true);if(!k)throw new Error("Önce Ayarlar'dan Gemini anahtarını gir.");
+  if(!GM)try{GM=await import(GURL)}catch(e){throw new Error("Asistan yüklenemedi. İnterneti kontrol edip tekrar dene.")}
+  const r=await new GM.GoogleGenAI({apiKey:k}).models.generateContent({model,contents:msg,config:{systemInstruction:AIS,responseMimeType:"application/json",responseJsonSchema:schema,maxOutputTokens:16000}});
+  const fr=r.candidates?.[0]?.finishReason;
+  if(r.promptFeedback?.blockReason||(fr&&!["STOP","MAX_TOKENS"].includes(fr)))throw new Error("Asistan bu isteği yanıtlamadı. Farklı yazıp tekrar dene.");
+  if(fr=="MAX_TOKENS")throw new Error("Cevap yarım kaldı. Daha kısa yazıp tekrar dene.");
+  return JSON.parse(r.text||"");
 }
 function aiErr(e){
   const M=AIM||{},is=c=>c&&e instanceof c;
+  if(GM&&e instanceof GM.ApiError){const s=e.status,t=String(e.message||"");
+    if(/API_KEY|api key/i.test(t)||s==401||s==403)return "Gemini anahtarı geçersiz ya da yetkisiz. Ayarlar'dan kontrol et.";
+    if(s==429)return "Ücretsiz Gemini sınırı doldu. Birkaç dakika sonra ya da yarın tekrar dene; Ayarlar'dan diğer Gemini modelini seçmek de olur.";
+    if(s==404)return "Seçili Gemini modeli bulunamadı. Ayarlar'dan diğer modeli seçip dene.";
+    if(s==400){let m=t;try{m=JSON.parse(t).error.message||t}catch(x){}return "Google isteği kabul etmedi ("+m.slice(0,120)+"). Tekrar dene; sürerse bana bildir."}
+    return "Google şu an cevap vermiyor ("+(s||"?")+"). Biraz sonra tekrar dene."}
+  if(e instanceof TypeError&&/fetch|network|load/i.test(String(e.message)))return "Asistana ulaşılamadı. İnterneti kontrol et.";
   if(is(M.AuthenticationError)||is(M.PermissionDeniedError))return "Anahtar geçersiz ya da yetkisiz. Ayarlar'dan kontrol et.";
   if(is(M.NotFoundError))return "Seçili model bu hesapta bulunamadı. Ayarlar'dan diğer modeli seçip dene.";
   if(is(M.RateLimitError))return "Çok sık istek gitti. Bir dakika sonra tekrar dene.";
@@ -354,8 +380,8 @@ function aiOn(r){
 }
 function aiDo(x){
   const ts=Date.now(),nt=t=>t?[{t:"✨ "+t,ts}]:[];
-  if(x.tur=="musteri_ekle"){const d={ad:x.ad,tel:telF(x.tel),rol:["Alıcı","Kiracı","Çevre"].includes(x.rol)?x.rol:"Alıcı",bmax:num(x.butce)||"",ilce:x.bolge,oda:x.oda,durum:"Ilık",kaynak:"",ts,asama:"Yeni",notlar:nt(x.metin)};d.tip=mTip(d);if(okD(x.tarih))d.starih=x.tarih;save("musteri",newId("musteri"),d);return}
-  if(x.tur=="portfoy_ekle"){const y=[KP,"Yetkili"].includes(x.yetki)?x.yetki:"Yetkisiz",d={sahip:x.sahip,tel:telF(x.tel),tip:x.tip=="Kiralık"?"Kiralık":"Satılık",fiyat:num(x.fiyat)||"",ilce:x.bolge,mah:x.mah,oda:x.oda,kat:EVK.includes(x.evtip)?x.evtip:"Daire",durum:"Aktif",yetkili:y,ts};
+  if(x.tur=="musteri_ekle"){const d={ad:x.ad,tel:t10(x.tel).length==10?telF(x.tel):"",rol:["Alıcı","Kiracı","Çevre"].includes(x.rol)?x.rol:"Alıcı",bmax:num(x.butce)||"",ilce:x.bolge,oda:x.oda,durum:"Ilık",kaynak:"",ts,asama:"Yeni",notlar:nt(x.metin)};d.tip=mTip(d);if(okD(x.tarih))d.starih=x.tarih;save("musteri",newId("musteri"),d);return}
+  if(x.tur=="portfoy_ekle"){const y=[KP,"Yetkili"].includes(x.yetki)?x.yetki:"Yetkisiz",d={sahip:x.sahip,tel:t10(x.tel).length==10?telF(x.tel):"",tip:x.tip=="Kiralık"?"Kiralık":"Satılık",fiyat:num(x.fiyat)||"",ilce:x.bolge,mah:x.mah,oda:x.oda,kat:EVK.includes(x.evtip)?x.evtip:"Daire",durum:"Aktif",yetkili:y,ts};
     d.baslik=autoTitle(d);
     if(y=="Yetkili"){d.yetkial=today();d.starih=""}else if(y==KP){d.kkt=today();d.starih=""}else d.starih=okD(x.tarih)?x.tarih:plus(1);
     d.notlar=[...(y!="Yetkisiz"?[{t:y=="Yetkili"?"✍️ Yetki verdi":"🔒 Müşterin varsa getir dedi",ts,k:y}]:[]),...nt(x.metin)];
@@ -699,11 +725,12 @@ function ayar(){
   const C=S.cop.slice().sort((a,b)=>b.ts-a.ts).slice(0,15);
   modal(`<div class=mh><h3>⚙️ Ayarlar</h3><button class=ic data-a=x>✕</button></div>
   <div class=card><h3>👤 Bilgilerim</h3><p class=mu>Belgelerde, ilan metinlerinde ve komisyon hesabında kullanılır.</p><div class=g2><label>Telefon<input id=bn_tel type=tel value="${esc(TELN())}"></label><label>Yetki belgesi no<input id=bn_yb value="${esc(YBNO())}"></label></div><div class=g2><label>Hizmet bedeli (satış)<input id=bn_hb value="${esc(HBD())}"></label><label>Hizmet bedeli (kiralama)<input id=bn_hbk value="${esc(HBK())}" placeholder="Belgede boş kalır"></label></div><div class=g2><label>Ofis payı (%)<input id=bn_of type=number step=any value="${kVal().of}"></label><label>KDV (%)<input id=bn_kdv type=number step=any value="${kVal().kdv}"></label></div><div class=row><button class=pr data-a=bens>Kaydet</button><button data-a=hdF>🎯 Hedef</button></div></div>
-  <div class=card><h3>✨ Yapay zekâ asistanı</h3><p class=mu>Bugün ekranında yazdığını anlar; müşteri, ev, takvim ve not ekler, her hafta plan çıkarır. Önerdiği her işlemi sen onaylarsın. Anahtarı console.anthropic.com'dan alırsın; kullandıkça ücret çıkar. Anahtar yalnız bu telefonda saklanır, buluta ve yedeğe yazılmaz. Asistana yazdıkların ile CRM'deki isimler ve notlar Anthropic'e gider; kayıtların telefon alanları gönderilmez (asistana yazdığın ya da notlara girdiğin numaralar gider).</p>
-  <label>API anahtarı<input id=ai_k type=password autocomplete=off autocapitalize=off placeholder="${aiKey()?"Kayıtlı ✓ (değiştirmek için yenisini yaz)":"sk-ant-…"}"></label>
+  <div class=card><h3>✨ Yapay zekâ asistanı</h3><p class=mu>Bugün ekranında yazdığını anlar; müşteri, ev, takvim ve not ekler, her hafta plan çıkarır. Önerdiği her işlemi sen onaylarsın. Anahtar yalnız bu telefonda saklanır, buluta ve yedeğe yazılmaz. Telefon numaraları gizlenerek gönderilir (olağan yazımlarda; yabancı ya da alışılmadık yazılmış numaralar gizlenmeyebilir). Asistana yazdıkların ile CRM'deki isimler ve notlar seçtiğin şirkete (Google ya da Anthropic) gider.</p>
+  <p class=mu><b>Ücretsiz (Gemini):</b> aistudio.google.com'da "Get API key" ile anahtar al. Google'ın koşullarına göre ücretsiz kullanımda gönderilenler ürün geliştirmede kullanılabilir ve çalışanlarınca okunabilir; günlük istek sınırı vardır. <b>Ücretli (Claude):</b> console.anthropic.com; kaba tahmin Opus 5.5 istek başı 5 ile 20 sent, Haiku 5.5 1 sentin altında (Anthropic fiyat listesi, Kasım 2026).</p>
   <label>Model<select id=ai_m>${AIMD.map(([v,l])=>`<option value=${v} ${aiModel()==v?"selected":""}>${l}</option>`).join("")}</select></label>
-  <p class=mu>Kaba tahmin: Opus 5.5 istek başına 5 ile 20 sent arası, Haiku 5.5 1 sentin altında (Anthropic fiyat listesi, Kasım 2026).</p>
-  <div class=row><button class=pr data-a=aiKs>Kaydet</button>${aiKey()?`<button data-a=aiKd>Anahtarı bu telefondan sil</button>`:""}</div></div>
+  <label>API anahtarı<input id=ai_k type=password autocomplete=off autocapitalize=off placeholder="AIza… (Gemini) ya da sk-ant-… (Claude)"></label>
+  <p class=mu>Kayıtlı anahtar: Gemini ${aiK(true)?"✓":"yok"} · Claude ${aiK(false)?"✓":"yok"}</p>
+  <div class=row><button class=pr data-a=aiKs>Kaydet</button>${aiK(true)?`<button data-a=aiKd data-i=g>Gemini anahtarını sil</button>`:""}${aiK(false)?`<button data-a=aiKd data-i=c>Claude anahtarını sil</button>`:""}</div></div>
   <div class=card><h3>💡 Görüşme cevapları</h3><p class=mu>Ev sahibini ararken "Ne diyeceğim?" altında açılan hazır cevaplar. Senin onayladığın cümlelerle başlar.</p><div class=row><button data-a=cvpF>Düzenle (${CVP().length})</button></div></div>
   <div class=card><h3>✉️ Hazır WhatsApp mesajları</h3><p class=mu>{ad} müşteri adı, {isim} senin adın, {kart} kartvizit linkin olur.</p><div id=sbl>${L.map(([l,t],i)=>`<div style="border-top:1px solid var(--l);padding-top:8px;margin-top:8px"><input class=sb_l value="${esc(l)}" placeholder="Başlık"><textarea class=sb_t>${esc(t)}</textarea></div>`).join("")}</div><div class=row><button data-a=sbadd>+ Mesaj ekle</button><button class=pr data-a=sbsave>Kaydet</button></div></div>
   <div class=card><h3>📝 Alıcı talep formu (QR)<span class="tg n ${on?"y":""}">${on?"Açık":"Kapalı"}</span></h3><p class=mu>Formu dolduran kişi müşteri listene düşer, bugün için arama kaydı açılır.</p>${on?`<p style="word-break:break-all;margin-top:6px;font-size:14px"><b>${esc(talU())}</b></p><div class=row><button data-a=tfk>🔗 Kopyala</button><a class=bt target=_blank rel=noopener href="https://wa.me/?text=${encodeURIComponent("Aradığınız evi birlikte bulalım. Kısa formu doldurun, size dönüş yapayım: "+talU()+" "+ISIM+", RE/MAX Fi")}">💬 Paylaş</a></div>`:""}<div class=row><button data-a=tfs>${on?"Formu kapat":"Formu aç"}</button></div></div>
@@ -1199,11 +1226,13 @@ const A={
   aiApply:()=>{const L=AIV?.islemler||[],sel=[...document.querySelectorAll(".ai_c:checked")].map(e=>L[+e.value]).filter(x=>x&&(!aiChk(x)||/kayıtlı/.test(aiChk(x))));
     if(!sel.length){toast("Seçili işlem yok");return}
     let n=0,f=0;sel.forEach(x=>{try{aiDo(x);n++}catch(e){f++}});AIV=null;toast(`✓ ${n} işlem uygulandı${f?`, ${f} işlem yapılamadı`:""}`);close()},
-  aiKs:()=>{const k=$("#ai_k").value.trim();
-    if(k){if(!/^sk-ant-/.test(k)&&!confirm("Bu bir Anthropic anahtarına benzemiyor (sk-ant- ile başlar). Yine de kaydedilsin mi?"))return;
-      try{localStorage.setItem("fi_ak",k)}catch(e){toast("Bu tarayıcı anahtarı saklayamadı");return}AIC=null}
-    save("ayar","ai",{model:$("#ai_m").value});toast("Kaydedildi");ayar()},
-  aiKd:()=>{if(!confirm("Anahtar bu telefondan silinsin mi? Asistan, yeniden yazana kadar çalışmaz."))return;try{localStorage.removeItem("fi_ak")}catch(e){}AIC=null;toast("Anahtar silindi");ayar()},
+  aiKs:()=>{const k=$("#ai_k").value.trim();let m=$("#ai_m").value;
+    if(k){let g=/^AIza/.test(k)?true:/^sk-ant-/.test(k)?false:null;
+      if(g===null){if(!confirm("Bu anahtar ne Gemini'ye (AIza…) ne Claude'a (sk-ant-…) benziyor. Seçili model için yine de kaydedilsin mi?"))return;g=isG(m)}
+      try{localStorage.setItem(AKY(g),k)}catch(e){toast("Bu tarayıcı anahtarı saklayamadı");return}AIC=null;
+      if(isG(m)!=g)m=AIMD.find(x=>isG(x[0])==g)[0]} // anahtar hangi şirketinse model de ona geçer
+    save("ayar","ai",{model:m});toast("Kaydedildi");ayar()},
+  aiKd:i=>{const g=i=="g";if(!confirm((g?"Gemini":"Claude")+" anahtarı bu telefondan silinsin mi? Asistan, yeniden yazana kadar bu modelle çalışmaz."))return;try{localStorage.removeItem(AKY(g))}catch(e){}AIC=null;toast("Anahtar silindi");ayar()},
   hds:()=>{save("ayar","hedef",{ar:Math.max(0,parseInt($("#hd_ar").value)||0),yt:Math.max(0,parseInt($("#hd_yt").value)||0)});toast("Hedef kaydedildi");close()},
   stF:i=>stF(i),
   sts:i=>{const[t,id,d0]=i.split("|"),d=d0||$("#st_d").value;if(!/^\d{4}-\d\d-\d\d$/.test(d||"")){toast("Tarih seç");return}

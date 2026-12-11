@@ -87,7 +87,7 @@ import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-ap
 import{getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot,query,where,getDocs}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const VER="v11.4";
+const VER="v11.5";
 const ISIM="Efe Çördük",KART="https://id.idycard.com/S9mQr2Xt4H";
 const firebaseConfig={apiKey:"AIzaSyAp-g-FGrFp9R6zpE5szc9MZ0vPIkDS1lY",authDomain:"efecorduk-98b16.firebaseapp.com",projectId:"efecorduk-98b16",storageBucket:"efecorduk-98b16.firebasestorage.app",messagingSenderId:"8446823413",appId:"1:8446823413:web:3d42ae40f46c8208ec2ebc"};
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
@@ -240,6 +240,152 @@ const autoTitle=d=>[d.ilce,d.mah,d.oda,(d.tip||"").toLocaleLowerCase("tr"),(d.ka
 /* ================= Görünümler ================= */
 let srch={portfoy:"",musteri:"",bugun:""},pfF="all",muF="aktif",cal=new Date(),selDay=today(),kzM=today().slice(0,7);cal.setDate(1);
 
+/* ================= Yapay zekâ asistanı (v11.5) =================
+   Anahtar yalnız bu cihazda (localStorage) durur; Firestore'a ve yedeğe yazılmaz.
+   Asistan işlem ÖNERİR, Efe onaylayınca uygulanır. Silme, gönderme, paylaşım yok. */
+const AIURL="https://esm.sh/@anthropic-ai/sdk@1.20.0?bundle",AIMD=[["claude-opus-5-5","Opus 5.5 (en akıllı)"],["claude-haiku-5-5","Haiku 5.5 (en ucuz)"]];
+const aiKey=()=>{try{return localStorage.getItem("fi_ak")||""}catch(e){return ""}};
+const aiModel=()=>{const m=AY("ai","model","claude-opus-5-5");return AIMD.some(x=>x[0]==m)?m:"claude-opus-5-5"};
+const GUNK=["Pzr","Pzt","Salı","Çrş","Prş","Cuma","Cmt"],GUNL=["Pzt","Salı","Çrş","Prş","Cuma","Cmt","Pzr"],AIKAT=["FSBO","Saha","Müşteri","Portföy","Sosyal medya","Diğer"];
+const pzt=()=>{const n=new Date();return iso(new Date(n.getFullYear(),n.getMonth(),n.getDate()-((n.getDay()+6)%7)))};
+const aiPl=()=>{const p=S.ayar.find(x=>x.id=="plan");return p&&p.hafta==pzt()?p:null};
+const okD=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||"")&&!isNaN(new Date(s+"T00:00"));
+let AIM=null,AIC=null,AIK0="",AIB=false,AIR=null,AIV=null,AIT=""; // AIR: penceresi kapatılınca gelen, bekleyen cevap; AIV: ekranda gösterilen cevap (Uygula bunu kullanır)
+const AIS=`Sen Efe Çördük'ün emlak CRM uygulamasındaki asistansın. Efe Bey İzmir'de RE/MAX Fi'de gayrimenkul danışmanı. İşi: sahibinden.com'da sahibinden satılan ya da kiralanan evlerin sahiplerini aramak (FSBO) ve yetki almak; yetki vermeyip "müşterin varsa getir" diyenleri kapalı portföy olarak kaydedip alıcılarla eşleştirmek; alıcı ve kiracılara yer göstermek; yetkili ev sahiplerine her hafta rapor vermek; tanıdık (çevre) listesini aramak; Instagram'da içerik paylaşmak.
+Kurallar:
+- Türkçe yaz, ona "Efe Bey" de. Uzun tire işareti (U+2014) kullanma; cümleleri nokta ya da virgülle ayır.
+- Yalnız verilen CRM verisine ve Efe Bey'in yazdıklarına dayan. Veride olmayan fiyat, rakam ya da istatistik uydurma; bilmediğini söyle.
+- Pazarlık, teklif, komisyon indirimi, olumsuz yorum ya da şikâyet konularında mesaj veya taslak yazma; "Bunu siz konuşun" de. Hizmet bedeli sorulursa yalnız "%2 + KDV". "Evim kaç para eder?" sorusuna rakam verme; ücretsiz değerlemeye davet et.
+- Kayıt silemezsin, mesaj gönderemezsin, paylaşım yapamazsın. Yalnız işlem önerirsin; Efe Bey onaylarsa uygulanır.
+- Tarihleri YYYY-AA-GG yaz. Para tutarlarını yalnız rakamla, tam yaz (5 milyon = 5000000).`;
+const S_=(o,r)=>({type:"object",properties:o,required:r||Object.keys(o),additionalProperties:false}),ST={type:"string"};
+const EVK=["Daire","Villa","Müstakil","Arsa","İşyeri","Diğer"],AIF=["tur","ad","tel","rol","butce","bolge","mah","oda","sahip","tip","evtip","fiyat","yetki","baslik","tarih","saat","ttur","hedef","metin","kat","gun"];
+const AISC=S_({cevap:ST,islemler:{type:"array",items:S_(Object.fromEntries(AIF.map(k=>[k,k=="tur"?{type:"string",enum:["musteri_ekle","portfoy_ekle","takvim_ekle","not_ekle","plan_ekle","plan_bitti"]}:ST])))}});
+const AIPS=S_({ozet:ST,maddeler:{type:"array",items:S_({metin:ST,kat:{type:"string",enum:AIKAT},gun:{type:"string",enum:[...GUNL,"Hafta içi"]}})}});
+function aiCtx(){
+  const nl=x=>(x.notlar||[]).slice(-2).map(n=>n.t).join(" / ").slice(0,160),hh=h=>({arama:h.ar,kapaliPortfoy:h.kp,yetki:h.yt,yerGosterme:h.yg});
+  const pl=aiPl();
+  return JSON.stringify({
+    bugun:today()+" "+["Pazar","Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi"][new Date().getDay()],
+    hedef:{gunlukArama:HDF("ar")||"yok",aylikYetki:HDF("yt")||"yok"},
+    buHafta:hh(hafta(0)),gecenHafta:hh(hafta(1)),aramaListesindeBekleyenIlan:aqL().length,
+    portfoy:S.portfoy.filter(pAct).slice(0,250).map(p=>({id:p.id,sahip:p.sahip||"",ev:p.baslik||"",durum:yk(p)=="Yetkisiz"?"Aday (yetkisiz)":yk(p),tip:p.tip||"",fiyat:p.fiyat||"",sonrakiArama:p.starih||"",yetkiBitis:p.yetki||"",sonRapor:p.rapt||"",sonNot:nl(p)})),
+    musteri:S.musteri.filter(mAct).slice(0,250).map(m=>({id:m.id,ad:m.ad||"",rol:m.rol||"",bolge:m.ilce||"",oda:m.oda||"",butce:m.bmax||m.bnet||"",sicaklik:m.durum||"",sonrakiArama:m.starih||"",sonNot:nl(m)})),
+    takvim:S.takvim.filter(e=>!e.bitti&&e.tarih>=plus(-3)&&e.tarih<=plus(14)).map(e=>({tarih:e.tarih,saat:e.saat||"",tur:e.tur||"",baslik:e.baslik||""})),
+    buHaftaninPlani:pl?(pl.M||[]).map(x=>({id:x.id,metin:x.t,gun:x.gun,bitti:!!x.ok})):"henüz yok",
+    efeBeyinYazdiklari:AY("asistan","L",[]).slice(-20).map(x=>fts(x.ts)+": "+x.t)
+  });
+}
+async function aiCli(){
+  const k=aiKey();if(!k)throw new Error("Önce Ayarlar'dan API anahtarını gir.");
+  if(!AIM)try{AIM=await import(AIURL)}catch(e){throw new Error("Asistan yüklenemedi. İnterneti kontrol edip tekrar dene.")}
+  if(!AIC||AIK0!=k){AIC=new AIM.default({apiKey:k,dangerouslyAllowBrowser:true});AIK0=k}
+  return AIC;
+}
+async function aiAsk(msg,schema){
+  const c=await aiCli(),model=aiModel();
+  const p={model,max_tokens:16000,system:AIS,messages:[{role:"user",content:msg}],output_config:{effort:"medium",format:{type:"json_schema",schema}}};
+  // Opus 5.5: güvenlik reddinde sunucu tarafı yedek model devreye girer
+  let r;
+  if(model=="claude-opus-5-5"){try{r=await c.beta.messages.create({...p,betas:["server-side-fallback-2026-07-01"],fallbacks:"default"})}
+    catch(e){if(AIM.BadRequestError&&e instanceof AIM.BadRequestError&&/fallback/i.test(e.message||""))r=await c.messages.create(p);else throw e}} // yedek model özelliği kabul edilmezse onsuz dene
+  else r=await c.messages.create(p);
+  if(r.stop_reason=="refusal")throw new Error("Asistan bu isteği yanıtlamadı. Farklı yazıp tekrar dene.");
+  if(r.stop_reason=="max_tokens")throw new Error("Cevap yarım kaldı. Daha kısa yazıp tekrar dene.");
+  return JSON.parse(r.content.filter(b=>b.type=="text").map(b=>b.text).join(""));
+}
+function aiErr(e){
+  const M=AIM||{},is=c=>c&&e instanceof c;
+  if(is(M.AuthenticationError)||is(M.PermissionDeniedError))return "Anahtar geçersiz ya da yetkisiz. Ayarlar'dan kontrol et.";
+  if(is(M.NotFoundError))return "Seçili model bu hesapta bulunamadı. Ayarlar'dan diğer modeli seçip dene.";
+  if(is(M.RateLimitError))return "Çok sık istek gitti. Bir dakika sonra tekrar dene.";
+  if(is(M.APIConnectionError))return "Asistana ulaşılamadı. İnterneti kontrol et.";
+  if(is(M.BadRequestError))return "İstek kabul edilmedi: "+String(e.message||"").slice(0,160)+" (Hesapta bakiye var mı?)";
+  if(is(M.APIError))return "Anthropic şu an cevap vermiyor ("+(e.status||"?")+"). Biraz sonra tekrar dene.";
+  if(e instanceof SyntaxError)return "Asistanın cevabı okunamadı. Tekrar dene.";
+  return String(e.message||e).slice(0,200)||"Asistan çalışmadı.";
+}
+const aiWait=t=>modal(`<div class=mh id=ai_w><h3>✨ Asistan</h3></div><p style="text-align:center;padding:24px 0">⏳ ${t}</p>`);
+const aiVis=()=>!!$("#ai_w")&&!$("#md").hidden; // bekleme penceresi hâlâ açık mı
+// Bugün kartı
+function aiKart(){
+  const k=aiKey(),pl=aiPl();
+  if(!k&&!pl)return `<div class=card><h3>✨ Asistan</h3><p class=mu>Yazdığını anlayıp müşteri, ev, takvim ve not ekleyen; her hafta sana iş planı çıkaran yapay zekâ. Kullanmak için Ayarlar'dan anahtarını gir.</p><button data-a=ayar>⚙️ Ayarlar</button></div>`;
+  let h=`<div class=card><h3>✨ Asistan</h3>`;
+  if(k)h+=`<textarea id=ai_in placeholder="Ne yaptın, ne yapacaksın? Örn: Bornova'da 3+1 arayan Ahmet Bey 0532 111 22 33, bütçe 5 milyon. Cumartesi 11'de Urla'da yer göstereceğim." style="min-height:74px;margin:0 0 8px">${esc(AIT)}</textarea><div class=row><button class=pr data-a=aiGo>✨ Gönder</button><span class=mu style="align-self:center">🎤 Klavyedeki mikrofonla da söyleyebilirsin</span></div>${AIR?`<div class="box ok" style="margin-top:8px">✨ Asistanın cevabı bekliyor. <button class="sm pr" data-a=aiShow>Gör</button></div>`:""}`;
+  if(pl){
+    const g=GUNK[new Date().getDay()],gi=GUNL.indexOf(g),L=pl.M||[],dn=L.filter(x=>x.ok).length;
+    const B=L.filter(x=>x.gun==g||(!x.ok&&GUNL.indexOf(x.gun)>=0&&GUNL.indexOf(x.gun)<gi));
+    h+=`<p style="margin:12px 0 4px"><b>🗓 Bu haftanın planı</b> <span class=mu>${dn} / ${L.length} bitti</span></p><div class=hb><i style="width:${L.length?Math.round(dn/L.length*100):0}%"></i></div>${B.map(x=>aiRow(x,x.gun!=g)).join("")||`<p class=em>Bugüne ayrılmış madde yok</p>`}<div class=row style="margin-top:6px"><button class=sm data-a=aiPF>Haftanın tüm planı</button></div>`;
+  }else if(k)h+=`<div class="box ok" style="margin-top:12px">🗓 Yeni hafta. Asistan geçen haftana, hedefine ve yazdıklarına bakıp bu haftanın planını çıkarsın: <button class="sm pr" data-a=aiPlan>Planı hazırla</button></div>`;
+  return h+`</div>`;
+}
+const aiRow=(x,kal)=>`<div class=it><input type=checkbox data-a=aiOk data-i=${x.id} ${x.ok?"checked":""} style="width:22px;height:22px;margin:0;flex:none"><div class="tx ${x.ok?"dn":""}"><b>${esc(x.t)}</b><span class=mu>${esc(x.kat||"")}${x.gun?" · "+esc(x.gun):""}${kal?" · kalan":""}</span></div></div>`;
+function aiPF(){MS=null;const pl=aiPl();if(!pl)return close();
+  const L=pl.M||[];
+  modal(`<div class=mh><h3>🗓 Bu haftanın planı</h3><button class=ic data-a=x>✕</button></div>${pl.ozet?`<div class="box ok">${esc(pl.ozet)}</div>`:""}
+  ${[...GUNL,"Hafta içi",""].map(g=>{const G=L.filter(x=>(x.gun||"")==g);return G.length?`<p style="margin:10px 0 2px"><b>${g||"Diğer"}</b></p>${G.map(x=>aiRow(x)).join("")}`:""}).join("")}
+  <p class=mu style="margin-top:12px">Madde eklemek ya da bitirmek için asistana yazman yeter ("Cuma Instagram'a ev turu koyacağım" gibi).</p>${aiKey()?`<div class=row><button data-a=aiPlan>🔄 Planı yeniden hazırla</button></div>`:""}`)}
+// Önerilen işlemin okunur hali ve uygulanabilirliği
+const aiRec=id=>id?S.portfoy.find(x=>x.id==id)||S.musteri.find(x=>x.id==id):null;
+function aiChk(x){
+  if(x.tur=="musteri_ekle"){if(!x.ad&&!x.tel)return "ad ya da telefon yok";const k=t10(x.tel).length==10&&S.musteri.find(m=>t10(m.tel)==t10(x.tel));return k?"bu telefon zaten kayıtlı: "+(k.ad||""):""}
+  if(x.tur=="portfoy_ekle"){if(!x.sahip&&!x.tel&&!x.bolge)return "ev sahibi, telefon ya da bölge yok";const k=t10(x.tel).length==10&&S.portfoy.find(p=>t10(p.tel)==t10(x.tel));return k?"bu telefon zaten kayıtlı: "+(k.sahip||k.baslik||""):""}
+  if(x.tur=="takvim_ekle")return okD(x.tarih)?"":"tarih anlaşılmadı";
+  if(x.tur=="not_ekle")return !aiRec(x.hedef)?"kayıt bulunamadı":!x.metin?"not boş":x.tarih&&!okD(x.tarih)?"tarih anlaşılmadı":"";
+  if(x.tur=="plan_ekle")return x.metin?"":"madde boş";
+  if(x.tur=="plan_bitti")return (aiPl()?.M||[]).some(m=>m.id==x.hedef)?"":"plan maddesi bulunamadı";
+  return "bilinmeyen işlem";
+}
+function aiTxt(x){
+  const b=v=>v?esc(v):"",j=(...a)=>a.filter(Boolean).join(" · "),r=aiRec(x.hedef);
+  if(x.tur=="musteri_ekle")return `👤 Yeni ${b(["Alıcı","Kiracı","Çevre"].includes(x.rol)?x.rol:"Alıcı").toLocaleLowerCase("tr")}: <b>${b(x.ad)||"(isimsiz)"}</b> ${j(b(x.tel),b(x.bolge),b(x.oda),num(x.butce)?TL(num(x.butce)):"")}${x.metin?`<br><span class=mu>${b(x.metin)}</span>`:""}`;
+  if(x.tur=="portfoy_ekle"){const y=[KP,"Yetkili"].includes(x.yetki)?x.yetki:"aday";return `🏠 Yeni ev (${b(y)}): <b>${b(x.sahip)||"Ev sahibi"}</b> ${j(b(x.tel),b(x.tip),b(EVK.includes(x.evtip)&&x.evtip!="Daire"?x.evtip:""),b(x.bolge),b(x.mah),b(x.oda),num(x.fiyat)?TL(num(x.fiyat)):"")}${x.metin?`<br><span class=mu>${b(x.metin)}</span>`:""}`}
+  if(x.tur=="takvim_ekle")return `📅 Takvime: <b>${okD(x.tarih)?fdt(x.tarih):b(x.tarih)} ${b(x.saat)}</b> ${j(b(x.ttur),b(x.baslik))}${r?" · "+b(r.ad||r.sahip||r.baslik):""}`;
+  if(x.tur=="not_ekle")return `📝 <b>${r?b(r.ad||r.sahip||r.baslik):"?"}</b> kaydına not: ${b(x.metin)}${okD(x.tarih)?` · ${fdt(x.tarih)} tekrar aranacak`:""}`;
+  if(x.tur=="plan_ekle")return `🗓 Plana: <b>${b(x.metin)}</b> ${j(b(x.kat),b(x.gun))}`;
+  if(x.tur=="plan_bitti")return `✅ Plan maddesi bitti: <b>${b((aiPl()?.M||[]).find(m=>m.id==x.hedef)?.t)}</b>`;
+  return b(x.tur);
+}
+function aiOn(r){
+  AIV=r;MS=null;const L=r.islemler||[];
+  modal(`<div class=mh><h3>✨ Asistan</h3><button class=ic data-a=x>✕</button></div>${r.cevap?`<div class="box ok">${esc(r.cevap)}</div>`:""}
+  ${L.length?`<p class=mu>Seçili olanlar uygulanacak:</p>${L.map((x,i)=>{const w=aiChk(x);return `<label class=it style="margin:0;color:var(--t);align-items:flex-start"><input type=checkbox class=ai_c value=${i} ${w?"":"checked"} ${w&&!/kayıtlı/.test(w)?"disabled":""} style="width:22px;height:22px;margin:2px 0 0;flex:none"><div class=tx><span>${aiTxt(x)}</span>${w?`<span class=mu style="color:var(--r)">⚠️ ${esc(w)}</span>`:""}</div></label>`}).join("")}<button class="pr wb" data-a=aiApply style="margin-top:10px">✓ Seçilenleri uygula</button>`:`<p class=mu>Yapılacak işlem yok.</p>`}`);
+}
+function aiDo(x){
+  const ts=Date.now(),nt=t=>t?[{t:"✨ "+t,ts}]:[];
+  if(x.tur=="musteri_ekle"){const d={ad:x.ad,tel:telF(x.tel),rol:["Alıcı","Kiracı","Çevre"].includes(x.rol)?x.rol:"Alıcı",bmax:num(x.butce)||"",ilce:x.bolge,oda:x.oda,durum:"Ilık",kaynak:"",ts,asama:"Yeni",notlar:nt(x.metin)};d.tip=mTip(d);if(okD(x.tarih))d.starih=x.tarih;save("musteri",newId("musteri"),d);return}
+  if(x.tur=="portfoy_ekle"){const y=[KP,"Yetkili"].includes(x.yetki)?x.yetki:"Yetkisiz",d={sahip:x.sahip,tel:telF(x.tel),tip:x.tip=="Kiralık"?"Kiralık":"Satılık",fiyat:num(x.fiyat)||"",ilce:x.bolge,mah:x.mah,oda:x.oda,kat:EVK.includes(x.evtip)?x.evtip:"Daire",durum:"Aktif",yetkili:y,ts};
+    d.baslik=autoTitle(d);
+    if(y=="Yetkili"){d.yetkial=today();d.starih=""}else if(y==KP){d.kkt=today();d.starih=""}else d.starih=okD(x.tarih)?x.tarih:plus(1);
+    d.notlar=[...(y!="Yetkisiz"?[{t:y=="Yetkili"?"✍️ Yetki verdi":"🔒 Müşterin varsa getir dedi",ts,k:y}]:[]),...nt(x.metin)];
+    save("portfoy",newId("portfoy"),d);return}
+  if(x.tur=="takvim_ekle"){const r=aiRec(x.hedef),tt=["Arama","Randevu","Yer gösterme","Tapu / Sözleşme","Diğer"].includes(x.ttur)?x.ttur:"Diğer";
+    const eid=newId("takvim");save("takvim",eid,{baslik:x.baslik||tt,tarih:x.tarih,saat:/^\d{2}:\d{2}$/.test(x.saat||"")?x.saat:"",tur:tt,bitti:false,ts,...(r?(S.portfoy.includes(r)?{pid:r.id}:{mid:r.id}):{})});gTry(S.takvim.find(e=>e.id==eid));return}
+  if(x.tur=="not_ekle"){const r=aiRec(x.hedef),c=S.portfoy.includes(r)?"portfoy":"musteri";save(c,r.id,{notlar:[...(r.notlar||[]),...nt(x.metin)],...(okD(x.tarih)?{starih:x.tarih}:{})});return}
+  if(x.tur=="plan_ekle"){const pl=aiPl();save("ayar","plan",{hafta:pzt(),...(pl?{}:{ozet:""}),M:[...(pl?.M||[]),{id:"m"+ts.toString(36)+Math.random().toString(36).slice(2,5),t:x.metin,kat:AIKAT.includes(x.kat)?x.kat:"Diğer",gun:[...GUNL,"Hafta içi"].includes(x.gun)?x.gun:"",ok:false}]});return}
+  if(x.tur=="plan_bitti"){const pl=aiPl();save("ayar","plan",{M:pl.M.map(m=>m.id==x.hedef?{...m,ok:true}:m)})}
+}
+const aiLog=(t,c)=>save("ayar","asistan",{L:[...AY("asistan","L",[]),{t:t.slice(0,600),c:String(c||"").slice(0,300),ts:Date.now()}].slice(-40)});
+const AIG=`Görev: Efe Bey'in yazdığını anla ve CRM'e işlenecek işlemleri öner.
+İşlemler (islemler dizisi). Her işlemde tüm alanlar vardır; kullanmadığını "" bırak.
+- musteri_ekle: ev arayan alıcı ya da kiracı, veya tanıdık. ad, tel, rol (Alıcı | Kiracı | Çevre), butce, bolge, oda, metin (kısa not), tarih (tekrar aranacağı gün söylendiyse).
+- portfoy_ekle: evini satan ya da kiraya veren ev sahibi. sahip, tel, tip (Satılık | Kiralık), evtip (Daire | Villa | Müstakil | Arsa | İşyeri | Diğer), fiyat, bolge (ilçe), mah, oda, yetki (Yetkili | Kapalı portföy | Yetkisiz), metin, tarih (tekrar aranacağı gün söylendiyse).
+- takvim_ekle: yalnız Efe Bey belirli bir gün için randevu, yer gösterme, arama ya da tapu söylediyse. baslik, tarih, saat (SS:DD ya da ""), ttur (Arama | Randevu | Yer gösterme | Tapu / Sözleşme | Diğer), hedef (ilgili kaydın id'si ya da "").
+- not_ekle: CRM'de olan bir kişi ya da ev hakkında yeni bilgi. hedef (id), metin, tarih (tekrar aranacağı gün söylendiyse).
+- plan_ekle: Efe Bey bu hafta yapacağı bir işi söylediyse haftalık plana ekle. metin, kat (FSBO | Saha | Müşteri | Portföy | Sosyal medya | Diğer), gun (Pzt | Salı | Çrş | Prş | Cuma | Cmt | Pzr | Hafta içi).
+- plan_bitti: Efe Bey plandaki bir işi yaptığını söylediyse. hedef (plan maddesinin id'si).
+Kişi CRM'de zaten varsa (aynı ad ya da telefon) yeni kayıt açma, not_ekle kullan. "Yarın", "cumartesi" gibi günleri bugünün tarihine göre çevir. Emin olmadığın işlemi ekleme; cevapta sor. Efe Bey yalnız soru soruyor ya da sohbet ediyorsa islemler boş kalsın.
+cevap: Efe Bey'e kısa cevap, en çok 3 cümle; ne anladığını ve ne önerdiğini söyle.`;
+const AIPG=`Görev: Efe Bey için bu haftanın iş planını hazırla.
+- 8 ile 15 madde. Her madde tek, somut cümle ve veriye dayalı olsun (örneğin "Arama listesindeki 12 ilanı ara", "Bornova 3+1 evin sahibine haftalık rapor gönder"). Kişi ve ev adlarını verideki gibi kullan.
+- Alanlar: FSBO (sahibinden araması, yetki), Müşteri (alıcı ve kiracı takibi, uyan evleri göstermek), Portföy (haftalık rapor, yetki bitişi, kapalı portföy kontrolü), Saha (yer gösterme, ev ziyareti, fotoğraf), Sosyal medya (en az 2 madde: yetkili bir evin tur videosu ya da bilgi videosu fikri; paylaşımı Efe Bey yapar).
+- Takvimdeki randevuları kendi gününe koy. Bu hafta ile geçen haftanın sayılarını ve hedefi karşılaştır; geride kalan işi öne al.
+- Efe Bey'in yazdıklarını mutlaka dikkate al: yapacağını söylediği işleri ekle, yaptığını söylediklerini tekrar etme.
+- Bugünden önceki günlere madde koyma; maddeleri bugün ve sonraki günlere dağıt.
+ozet: 2-3 cümle; geçen haftaya göre durum ve bu haftanın odağı. Veride olmayan rakam yazma.`;
+function aiHata(e){modal(`<div class=mh><h3>✨ Asistan</h3><button class=ic data-a=x>✕</button></div><div class="box w">⚠️ ${esc(aiErr(e))}</div><p class=mu>Yazdığın kayboldu sanma; Bugün ekranında duruyor.</p><div class=row><button data-a=x>Kapat</button></div>`)}
+
 const V={
 bugun(){
   const t=today(),q=asc(srch.bugun);
@@ -253,6 +399,7 @@ bugun(){
   const c=sayac(t),H0=hafta(0),H1=hafta(1);
   const ha=HDF("ar");
   h+=`<div class=card style="padding:10px 14px"><b>📊 Bugün ${c.ar}${ha?" / "+ha:""} arama</b><span class=mu> · ✍️ ${c.yt} yetki · 🔒 ${c.kp} kapalı · 📵 ${c.ul} ulaşılamadı</span>${ha?`<div class=hb><i style="width:${Math.min(100,Math.round(c.ar/ha*100))}%"></i></div>${c.ar>=ha?`<div class=mu style="color:var(--g);margin-top:4px">🎯 Günlük hedef tamam</div>`:""}`:""}<div style="margin-top:6px;font-size:14px">Bu hafta: <b>${H0.ar}</b> arama → <b>${H0.kp}</b> kapalı → <b>${H0.yt}</b> yetki → <b>${H0.yg}</b> yer gösterme</div><div class=mu>Geçen hafta: ${H1.ar} → ${H1.kp} → ${H1.yt} → ${H1.yg}${ha?"":` · <a data-a=hdF>🎯 Hedef koy</a>`}</div></div>`;
+  h+=aiKart();
   // Takvim
   const ev=S.takvim.filter(e=>e.tarih==t&&!e.bitti).sort(bySaat),yk3=S.takvim.filter(e=>e.tarih>t&&e.tarih<=plus(3)&&!e.bitti).sort((a,b)=>(a.tarih+(a.saat||"")).localeCompare(b.tarih+(b.saat||"")));
   h+=`<div class=card><h3>📅 Bugünün takvimi <span class="tg n">${ev.length}</span></h3>${ev.map(evRow).join("")||"<p class=em>Bugün için kayıt yok</p>"}${yk3.length?`<p class=mu style="margin-top:8px">Önümüzdeki 3 gün</p>${yk3.map(e=>evRow(e,1)).join("")}`:""}</div>`;
@@ -552,6 +699,11 @@ function ayar(){
   const C=S.cop.slice().sort((a,b)=>b.ts-a.ts).slice(0,15);
   modal(`<div class=mh><h3>⚙️ Ayarlar</h3><button class=ic data-a=x>✕</button></div>
   <div class=card><h3>👤 Bilgilerim</h3><p class=mu>Belgelerde, ilan metinlerinde ve komisyon hesabında kullanılır.</p><div class=g2><label>Telefon<input id=bn_tel type=tel value="${esc(TELN())}"></label><label>Yetki belgesi no<input id=bn_yb value="${esc(YBNO())}"></label></div><div class=g2><label>Hizmet bedeli (satış)<input id=bn_hb value="${esc(HBD())}"></label><label>Hizmet bedeli (kiralama)<input id=bn_hbk value="${esc(HBK())}" placeholder="Belgede boş kalır"></label></div><div class=g2><label>Ofis payı (%)<input id=bn_of type=number step=any value="${kVal().of}"></label><label>KDV (%)<input id=bn_kdv type=number step=any value="${kVal().kdv}"></label></div><div class=row><button class=pr data-a=bens>Kaydet</button><button data-a=hdF>🎯 Hedef</button></div></div>
+  <div class=card><h3>✨ Yapay zekâ asistanı</h3><p class=mu>Bugün ekranında yazdığını anlar; müşteri, ev, takvim ve not ekler, her hafta plan çıkarır. Önerdiği her işlemi sen onaylarsın. Anahtarı console.anthropic.com'dan alırsın; kullandıkça ücret çıkar. Anahtar yalnız bu telefonda saklanır, buluta ve yedeğe yazılmaz. Asistana yazdıkların ile CRM'deki isimler ve notlar Anthropic'e gider; kayıtların telefon alanları gönderilmez (asistana yazdığın ya da notlara girdiğin numaralar gider).</p>
+  <label>API anahtarı<input id=ai_k type=password autocomplete=off autocapitalize=off placeholder="${aiKey()?"Kayıtlı ✓ (değiştirmek için yenisini yaz)":"sk-ant-…"}"></label>
+  <label>Model<select id=ai_m>${AIMD.map(([v,l])=>`<option value=${v} ${aiModel()==v?"selected":""}>${l}</option>`).join("")}</select></label>
+  <p class=mu>Kaba tahmin: Opus 5.5 istek başına 5 ile 20 sent arası, Haiku 5.5 1 sentin altında (Anthropic fiyat listesi, Kasım 2026).</p>
+  <div class=row><button class=pr data-a=aiKs>Kaydet</button>${aiKey()?`<button data-a=aiKd>Anahtarı bu telefondan sil</button>`:""}</div></div>
   <div class=card><h3>💡 Görüşme cevapları</h3><p class=mu>Ev sahibini ararken "Ne diyeceğim?" altında açılan hazır cevaplar. Senin onayladığın cümlelerle başlar.</p><div class=row><button data-a=cvpF>Düzenle (${CVP().length})</button></div></div>
   <div class=card><h3>✉️ Hazır WhatsApp mesajları</h3><p class=mu>{ad} müşteri adı, {isim} senin adın, {kart} kartvizit linkin olur.</p><div id=sbl>${L.map(([l,t],i)=>`<div style="border-top:1px solid var(--l);padding-top:8px;margin-top:8px"><input class=sb_l value="${esc(l)}" placeholder="Başlık"><textarea class=sb_t>${esc(t)}</textarea></div>`).join("")}</div><div class=row><button data-a=sbadd>+ Mesaj ekle</button><button class=pr data-a=sbsave>Kaydet</button></div></div>
   <div class=card><h3>📝 Alıcı talep formu (QR)<span class="tg n ${on?"y":""}">${on?"Açık":"Kapalı"}</span></h3><p class=mu>Formu dolduran kişi müşteri listene düşer, bugün için arama kaydı açılır.</p>${on?`<p style="word-break:break-all;margin-top:6px;font-size:14px"><b>${esc(talU())}</b></p><div class=row><button data-a=tfk>🔗 Kopyala</button><a class=bt target=_blank rel=noopener href="https://wa.me/?text=${encodeURIComponent("Aradığınız evi birlikte bulalım. Kısa formu doldurun, size dönüş yapayım: "+talU()+" "+ISIM+", RE/MAX Fi")}">💬 Paylaş</a></div>`:""}<div class=row><button data-a=tfs>${on?"Formu kapat":"Formu aç"}</button></div></div>
@@ -1033,6 +1185,25 @@ const A={
   cvps:()=>{const s=[...document.querySelectorAll(".cvp_s")],c=[...document.querySelectorAll(".cvp_c")],L=s.map((e,i)=>({s:e.value.trim(),c:c[i].value.trim()})).filter(x=>x.s&&x.c);save("ayar","cevap",{L});toast("Cevaplar kaydedildi");ayar()},
   cvpdef:()=>{if(!confirm("Başlangıçtaki cevaplara dönülsün mü? Senin eklediklerin silinir."))return;save("ayar","cevap",{L:[]});toast("Başlangıç cevapları geri geldi");cvpF()},
   hdF:()=>hdF(),
+  aiGo:async()=>{if(AIB)return;const t=($("#ai_in")?.value||"").trim();if(!t){toast("Önce bir şey yaz");return}
+    AIT=t;AIB=true;aiWait("Asistan düşünüyor…");
+    try{const r=await aiAsk(`CRM verisi:\n${aiCtx()}\n\nEfe Bey şunu yazdı:\n${t}\n\n${AIG}`,AISC);AIT="";aiLog(t,r.cevap);if(aiVis())aiOn(r);else{AIR=r;toast("✨ Asistanın cevabı hazır");render()}}catch(e){if(aiVis())aiHata(e);else toast("⚠️ "+aiErr(e))}finally{AIB=false}},
+  aiShow:()=>{const r=AIR;AIR=null;if(r)aiOn(r)},
+  aiPlan:async()=>{if(AIB)return;const pl=aiPl();if(pl&&!confirm("Plan yeniden hazırlansın mı? Bitirdiğin maddeler kalır, diğerleri yenilenir."))return;
+    AIB=true;aiWait("Haftanın planı hazırlanıyor…");
+    try{const r=await aiAsk(`CRM verisi:\n${aiCtx()}\n\n${AIPG}`,AIPS),ts=Date.now(),p2=aiPl();
+      const M=[...(p2?.M||[]).filter(x=>x.ok),...(r.maddeler||[]).slice(0,25).map((x,i)=>({id:"m"+ts.toString(36)+i,t:x.metin,kat:AIKAT.includes(x.kat)?x.kat:"Diğer",gun:[...GUNL,"Hafta içi"].includes(x.gun)?x.gun:"",ok:false}))];
+      save("ayar","plan",{hafta:pzt(),ozet:r.ozet||"",M,ts});if(aiVis())aiPF();else{toast("🗓 Haftanın planı hazır");render()}}catch(e){if(aiVis())aiHata(e);else toast("⚠️ "+aiErr(e))}finally{AIB=false}},
+  aiPF:()=>aiPF(),
+  aiOk:id=>{const pl=aiPl();if(!pl)return;save("ayar","plan",{M:pl.M.map(m=>m.id==id?{...m,ok:!m.ok}:m)});if(!$("#md").hidden)aiPF();render()},
+  aiApply:()=>{const L=AIV?.islemler||[],sel=[...document.querySelectorAll(".ai_c:checked")].map(e=>L[+e.value]).filter(x=>x&&(!aiChk(x)||/kayıtlı/.test(aiChk(x))));
+    if(!sel.length){toast("Seçili işlem yok");return}
+    let n=0,f=0;sel.forEach(x=>{try{aiDo(x);n++}catch(e){f++}});AIV=null;toast(`✓ ${n} işlem uygulandı${f?`, ${f} işlem yapılamadı`:""}`);close()},
+  aiKs:()=>{const k=$("#ai_k").value.trim();
+    if(k){if(!/^sk-ant-/.test(k)&&!confirm("Bu bir Anthropic anahtarına benzemiyor (sk-ant- ile başlar). Yine de kaydedilsin mi?"))return;
+      try{localStorage.setItem("fi_ak",k)}catch(e){toast("Bu tarayıcı anahtarı saklayamadı");return}AIC=null}
+    save("ayar","ai",{model:$("#ai_m").value});toast("Kaydedildi");ayar()},
+  aiKd:()=>{if(!confirm("Anahtar bu telefondan silinsin mi? Asistan, yeniden yazana kadar çalışmaz."))return;try{localStorage.removeItem("fi_ak")}catch(e){}AIC=null;toast("Anahtar silindi");ayar()},
   hds:()=>{save("ayar","hedef",{ar:Math.max(0,parseInt($("#hd_ar").value)||0),yt:Math.max(0,parseInt($("#hd_yt").value)||0)});toast("Hedef kaydedildi");close()},
   stF:i=>stF(i),
   sts:i=>{const[t,id,d0]=i.split("|"),d=d0||$("#st_d").value;if(!/^\d{4}-\d\d-\d\d$/.test(d||"")){toast("Tarih seç");return}
@@ -1152,7 +1323,7 @@ document.addEventListener("click",e=>{
   e.preventDefault();A[a](el.dataset.i,el);
 });
 $("#md").addEventListener("click",e=>{if(e.target.id=="md")close()});
-document.addEventListener("input",e=>{
+document.addEventListener("input",e=>{if(e.target.id=="ai_in"){AIT=e.target.value;return}
   const t=e.target;
   if(t.dataset.m){const p=t.selectionStart,l=t.value.length;t.value=nf(t.value);try{const q=p+(t.value.length-l);t.setSelectionRange(q,q)}catch(x){}}
   if(t.id&&t.id.startsWith("q_")){srch[t.id.slice(2)]=t.value;if(tab=="bugun")render();else $("#lst").innerHTML=tab=="portfoy"?pfList():muHtml();return}
